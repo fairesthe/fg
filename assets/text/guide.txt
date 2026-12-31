@@ -1,0 +1,29 @@
+It's easy
+
+
+1. Till ground
+2. Plant seed
+3. Harvest coins
+4. Repeat
+
+
+
+
+
+Controls ----
+
+Drag the mouse to pan the camera.
+
+Click a tool, item, or tile on the left and click on the garden to use it.
+
+
+
+Useful tricks ----
+
+1. Your camera saves a screenshot to the clipboard. Show your friends your Epic Farm!!
+
+2. Hold down the mouse while placing tiles to also break them.
+
+3. Press number keys 1-0 to quickly switch toolbar items.
+
+4. Clicks pass right through water, so you can build bridges or islands right in it!

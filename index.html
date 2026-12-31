@@ -4,6 +4,11 @@
   <meta charset="utf-8">
   <title>fishcoingarden</title>
   <style>
+    @font-face {
+      font-family: "BetterPixels";
+      src: url("assets/fonts/BetterPixels.ttf") format("truetype");
+    }
+
     body {
       margin: 0;
       min-height: 100vh;
@@ -13,10 +18,15 @@
     }
 
     canvas {
-      width: 800px;
-      height: 500px;
+      width: 1200px;
+      height: 750px;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
+      cursor: grab;
+    }
+
+    canvas.dragging {
+      cursor: grabbing;
     }
 
     .controls {
@@ -24,22 +34,37 @@
       top: 12px;
       left: 12px;
       display: flex;
-      gap: 16px;
-      align-items: center;
+      flex-direction: column;
+      gap: 6px;
       padding: 8px 12px;
       border-radius: 6px;
       background: rgba(20, 20, 20, 0.85);
       color: #ddd;
-      font-family: monospace;
-      font-size: 13px;
-      opacity: 0;
-      pointer-events: none;
-      transition: opacity 0.15s ease;
+      font-family: "BetterPixels", monospace;
+      font-size: 16px;
+      -webkit-font-smoothing: none;
+      font-smooth: never;
     }
 
-    .controls.visible {
-      opacity: 1;
-      pointer-events: auto;
+    .controls_row {
+      display: flex;
+      gap: 16px;
+      align-items: center;
+    }
+
+    .perf_btn {
+      font-family: "BetterPixels", monospace;
+      font-size: 16px;
+      padding: 4px 8px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 4px;
+      background: rgba(35, 35, 35, 0.9);
+      color: #ddd;
+      cursor: pointer;
+    }
+
+    .perf_btn:hover {
+      background: rgba(55, 55, 55, 0.95);
     }
 
     .controls label {
@@ -47,23 +72,111 @@
       gap: 6px;
       align-items: center;
     }
+
+    .sign_modal {
+      position: fixed;
+      inset: 0;
+      display: grid;
+      place-items: center;
+      background: none;
+      pointer-events: none;
+      z-index: 10;
+    }
+
+    .sign_modal.hidden {
+      display: none;
+    }
+
+    .sign_box {
+      padding: 0;
+      background: none;
+      pointer-events: auto;
+      font-family: "BetterPixels", monospace;
+    }
+
+    .sign_box textarea {
+      width: calc(160px * var(--pixel-scale, 3));
+      resize: none;
+      padding: calc(4px * var(--pixel-scale, 3)) calc(5px * var(--pixel-scale, 3));
+      border: none;
+      border-radius: 0;
+      background: rgba(18, 18, 18, 0.88);
+      color: #fff;
+      font-family: "BetterPixels", monospace;
+      font-size: calc(16px * var(--pixel-scale, 3));
+      line-height: 1;
+      outline: none;
+      -webkit-font-smoothing: none;
+      font-smooth: never;
+    }
+
+    .sign_actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: calc(3px * var(--pixel-scale, 3));
+      margin-top: calc(3px * var(--pixel-scale, 3));
+    }
+
+    .sign_actions button {
+      font-family: "BetterPixels", monospace;
+      font-size: calc(16px * var(--pixel-scale, 3));
+      padding: calc(2px * var(--pixel-scale, 3)) calc(5px * var(--pixel-scale, 3));
+      border: none;
+      border-radius: 0;
+      background: rgba(18, 18, 18, 0.88);
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .sign_actions button:hover {
+      background: rgba(45, 45, 45, 0.95);
+    }
+
+    .sign_actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: calc(3px * var(--pixel-scale, 3));
+      margin-top: calc(3px * var(--pixel-scale, 3));
+    }
+
+    .sign_actions button {
+      font-family: "BetterPixels", monospace;
+      font-size: calc(16px * var(--pixel-scale, 3));
+      padding: calc(2px * var(--pixel-scale, 3)) calc(5px * var(--pixel-scale, 3));
+      border: none;
+      border-radius: 0;
+      background: rgba(18, 18, 18, 0.88);
+      color: #fff;
+      cursor: pointer;
+    }
+
+    .sign_actions button:hover {
+      background: rgba(45, 45, 45, 0.95);
+    }
   </style>
 </head>
 <body>
   <main>
     <canvas id="game" width="400" height="250"></canvas>
     <div class="controls">
-      <label>
-        pixel size
-        <input id="pixel_size" type="range" min="1" max="6" step="1" value="2">
-        <span id="pixel_size_label">2x</span>
-      </label>
-      <label>
-        <input id="show_grid" type="checkbox" checked>
-        grid
-      </label>
+      <div class="controls_row">
+        <label>
+          pixel size
+          <input id="pixel_size" type="range" min="1" max="6" step="1" value="3">
+          <span id="pixel_size_label">3x</span>
+        </label>
+      </div>
+      <button id="copy_perf_btn" class="perf_btn" type="button">copy report</button>
+    </div>
+    <div id="sign_modal" class="sign_modal hidden">
+      <div class="sign_box">
+        <textarea id="sign_input" rows="4" maxlength="120" placeholder="sign text..."></textarea>
+        <div class="sign_actions">
+          <button id="sign_save_btn" type="button">submit</button>
+        </div>
+      </div>
     </div>
   </main>
-  <script src="main.js"></script>
+  <script type="module" src="main.js"></script>
 </body>
 </html>
