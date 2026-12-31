@@ -1,4 +1,5 @@
 import {
+  clover_luck_config,
   clover_stage_2_ms,
   clover_stage_3_ms,
   clover_stage_4_ms,
@@ -6,6 +7,7 @@ import {
   half_tile_w,
   height_levels,
   min_y,
+  mythic_config,
   noise_scale,
   plant_defs,
   sprite_pad_x,
@@ -18,6 +20,7 @@ import {
   tile_w,
   view_h,
   view_w,
+  water_boost_config,
   water_level,
   world_radius,
 } from "./config.js"
@@ -132,7 +135,10 @@ export function get_voxel_type(col, row, y) {
     if (base <= water_level + 1 && is_near_water(col, row)) return "sand"
     return "grass"
   }
-  if (base - y >= stone_depth) return "stone"
+  if (base - y >= stone_depth) {
+    // scatter rare fishcoin ore veins inside natural stone
+    return hash_2d(col + y * 13, row - y * 7, state.noise_seed + 421.3) > 0.94 ? "ore" : "stone"
+  }
   return "dirt"
 }
 
@@ -157,58 +163,170 @@ export function is_water_col(col, row) {
   return get_base_level(col, row) <= water_level
 }
 
+const solid_cache = new Map()
+const opaque_cache = new Map()
+
+function voxel_num_key(col, row, y) {
+  return ((col + 2048) * 4096 + (row + 2048)) * 32 + (y + 8)
+}
+
+export function clear_voxel_cache() {
+  solid_cache.clear()
+  opaque_cache.clear()
+}
+
 export function is_solid(col, row, y) {
   if (y < min_y) return false
-  if (state.placed_voxels.size > 0 && state.placed_voxels.has(`${col},${row},${y}`)) return true
-  const base = get_base_level(col, row)
-  if (y === base + 1 && has_natural_rock(col, row)) {
-    return !state.removed_voxels.has(`${col},${row},${y}`)
+  const nk = voxel_num_key(col, row, y)
+  const cached = solid_cache.get(nk)
+  if (cached !== undefined) return cached
+  let res = false
+  if (state.placed_voxels.size > 0 && state.placed_voxels.has(`${col},${row},${y}`)) {
+    res = true
+  } else {
+    const base = get_base_level(col, row)
+    if (y === base + 1 && has_natural_rock(col, row)) {
+      res = !state.removed_voxels.has(`${col},${row},${y}`)
+    } else if (y <= base) {
+      res = state.removed_voxels.size === 0 || !state.removed_voxels.has(`${col},${row},${y}`)
+    }
   }
-  if (y > base) return false
-  if (state.removed_voxels.size === 0) return true
-  return !state.removed_voxels.has(`${col},${row},${y}`)
+  solid_cache.set(nk, res)
+  return res
+}
+
+export function get_clover_luck_bonus() {
+  let clover_count = 0
+  for (const p of state.plants.values()) {
+    // use last_stage so we only count full grown clovers without recursing
+    if (p.type === "clover" && p.last_stage >= 3) clover_count++
+  }
+  const effective = clover_count >= clover_luck_config.min_clovers ? clover_count - clover_luck_config.min_clovers + 1 : 0
+  return {
+    clover_count,
+    luck_bonus: effective > 0 ? Math.sqrt(effective) * clover_luck_config.sqrt_scale : 0,
+  }
+}
+
+export function get_plant_buffs(col, row, y) {
+  const is_odd = Math.abs(row % 2) === 1
+  const dx = is_odd ? 0 : -1
+  const neighbors = [
+    [col + dx, row - 1],
+    [col + dx + 1, row - 1],
+    [col + dx, row + 1],
+    [col + dx + 1, row + 1],
+  ]
+  const near_water_height = y === undefined || Math.abs((y - 1) - water_level) <= 1
+  let has_water = false
+  if (near_water_height) {
+    for (const [nc, nr] of neighbors) {
+      if (get_base_level(nc, nr) < water_level && !is_solid(nc, nr, water_level)) {
+        has_water = true
+        break
+      }
+    }
+  }
+  const { clover_count, luck_bonus } = get_clover_luck_bonus()
+  let mythic_count = 0
+  for (const p of state.plants.values()) {
+    if (p.is_mythic && p.last_stage >= 3) mythic_count++
+  }
+  const luck_speed = Math.min(luck_bonus, clover_luck_config.speed_cap)
+  const mythic_speed = Math.min(mythic_count * mythic_config.boost_amt, mythic_config.speed_cap)
+  const speed_mult = (has_water ? water_boost_config.mult : 1) * (1 + luck_speed) * (1 + mythic_speed)
+  return {
+    has_water,
+    has_luck: luck_speed >= 0.05,
+    has_mythic: mythic_count > 0 && mythic_speed >= 0.05,
+    clover_count,
+    mythic_count,
+    luck_bonus,
+    speed_mult,
+  }
 }
 
 export function get_clover_info(key) {
   const plant = state.plants.get(key)
   const def = plant ? plant_defs[plant.type] : plant_defs.clover
-  const total_ms = def ? def.grow_seconds * 1000 : clover_stage_4_ms
-  const s1_end = total_ms * stage_split.s0
-  const s2_end = s1_end + total_ms * stage_split.s1
-  if (!plant) return { stage: 0, progress: 0, remaining_ms: s1_end }
-  const elapsed = Date.now() - plant.planted_at
-  if (elapsed < s1_end) {
+  const [col, row, y] = key.split(",").map(Number)
+  const buffs = get_plant_buffs(col, row, y)
+  const base_total_ms = def ? def.grow_seconds * 1000 : clover_stage_4_ms
+  const s1_end = base_total_ms * stage_split.s0
+  const s2_end = s1_end + base_total_ms * stage_split.s1
+  if (!plant) return { stage: 0, progress: 0, remaining_ms: s1_end / buffs.speed_mult, buffs }
+
+  const now = Date.now()
+  if (plant.growth_ms === undefined) {
+    plant.growth_ms = Math.max(0, now - plant.planted_at)
+    plant.last_growth_at = now
+  } else if (now > plant.last_growth_at) {
+    const dt_ms = now - plant.last_growth_at
+    if (plant.growth_ms < base_total_ms) {
+      plant.growth_ms += dt_ms * buffs.speed_mult
+    }
+    plant.last_growth_at = now
+  }
+
+  const g = plant.growth_ms
+  if (g < s1_end) {
     return {
       stage: 0,
-      progress: Math.max(0, Math.min(1, elapsed / s1_end)),
-      remaining_ms: Math.max(0, s1_end - elapsed),
+      progress: Math.max(0, Math.min(1, g / s1_end)),
+      remaining_ms: Math.max(0, (s1_end - g) / buffs.speed_mult),
+      buffs,
     }
   }
-  if (elapsed < s2_end) {
+  if (g < s2_end) {
     const span = s2_end - s1_end
     return {
       stage: 1,
-      progress: Math.max(0, Math.min(1, (elapsed - s1_end) / span)),
-      remaining_ms: Math.max(0, s2_end - elapsed),
+      progress: Math.max(0, Math.min(1, (g - s1_end) / span)),
+      remaining_ms: Math.max(0, (s2_end - g) / buffs.speed_mult),
+      buffs,
     }
   }
-  if (elapsed < total_ms) {
-    const span = total_ms - s2_end
+  if (g < base_total_ms) {
+    const span = base_total_ms - s2_end
     return {
       stage: 2,
-      progress: Math.max(0, Math.min(1, (elapsed - s2_end) / span)),
-      remaining_ms: Math.max(0, total_ms - elapsed),
+      progress: Math.max(0, Math.min(1, (g - s2_end) / span)),
+      remaining_ms: Math.max(0, (base_total_ms - g) / buffs.speed_mult),
+      buffs,
     }
   }
-  return { stage: 3, progress: 1, remaining_ms: 0 }
+  if (!plant.grown_at) plant.grown_at = now
+  return { stage: 3, progress: 1, remaining_ms: 0, grown_ago_ms: Math.max(0, now - plant.grown_at), buffs }
+}
+
+export function is_plant_type(block_type) {
+  return Boolean(block_type && (block_type === "clover" || plant_defs[block_type]))
+}
+
+export function get_plant_stage_img(key, stage) {
+  const plant = state.plants.get(key)
+  const imgs = plant && state.plant_imgs[plant.type] ? state.plant_imgs[plant.type].stages : null
+  return (imgs && imgs[stage]) || state.clover_imgs[stage] || null
 }
 
 export function is_opaque(col, row, y) {
-  if (!is_solid(col, row, y)) return false
-  const placed = state.placed_voxels.size > 0 ? state.placed_voxels.get(`${col},${row},${y}`) : null
-  if (placed === "sign" || placed === "rock" || placed === "clover" || placed === "hole") return false
-  if (!placed && y === get_base_level(col, row) + 1 && has_natural_rock(col, row)) return false
-  return true
+  if (y < min_y) return false
+  const nk = voxel_num_key(col, row, y)
+  const cached = opaque_cache.get(nk)
+  if (cached !== undefined) return cached
+  let res = false
+  if (is_solid(col, row, y)) {
+    const placed = state.placed_voxels.size > 0 ? state.placed_voxels.get(`${col},${row},${y}`) : null
+    if (placed === "sign" || placed === "rock" || placed === "hole" || is_plant_type(placed)) {
+      res = false
+    } else if (!placed && y === get_base_level(col, row) + 1 && has_natural_rock(col, row)) {
+      res = false
+    } else {
+      res = true
+    }
+  }
+  opaque_cache.set(nk, res)
+  return res
 }
 
 export function is_voxel_exposed(col, row, y) {
@@ -251,12 +369,30 @@ function get_hit_face(px, py, cx, top_y, draw_y, top_exposed) {
   return null
 }
 
+const sprite_alpha_cache = new WeakMap()
+
+function is_sprite_pixel_solid(img, px, py) {
+  if (!img || px < 0 || py < 0 || px >= img.width || py >= img.height) return false
+  let data = sprite_alpha_cache.get(img)
+  if (!data) {
+    const off = document.createElement("canvas")
+    off.width = img.width
+    off.height = img.height
+    const octx = off.getContext("2d")
+    octx.drawImage(img, 0, 0)
+    data = octx.getImageData(0, 0, img.width, img.height).data
+    sprite_alpha_cache.set(img, data)
+  }
+  return data[(py * img.width + px) * 4 + 3] > 20
+}
+
 export function pick_plant(mx, my) {
   if (state.plants.size === 0) return null
   const mid_level = Math.floor(height_levels / 2)
+  let best = null
   for (const key of state.plants.keys()) {
     const [col, row, y] = key.split(",").map(Number)
-    const img_c = state.clover_imgs[get_clover_info(key).stage]
+    const img_c = get_plant_stage_img(key, get_clover_info(key).stage)
     if (!img_c) continue
     const pos = tile_to_screen(col, row)
     const lift = (y - 1 - mid_level) * step_px
@@ -264,11 +400,22 @@ export function pick_plant(mx, my) {
     const soil_top_y = pos.y - sprite_pad_y - lift - state.cam_y + 3
     const dx = Math.round(cx - img_c.width / 2)
     const dy = Math.round(soil_top_y + half_tile_h - img_c.height + 3)
-    if (mx >= dx && mx <= dx + img_c.width && my >= dy && my <= dy + img_c.height) {
-      return key
+    const px = Math.floor(mx - dx)
+    const py = Math.floor(my - dy)
+    if (px < 0 || py < 0 || px >= img_c.width || py >= img_c.height) continue
+    if (!is_sprite_pixel_solid(img_c, px, py)) continue
+
+    // pick the frontmost plant matching render order (row, col, y)
+    if (
+      !best ||
+      row > best.row ||
+      (row === best.row && col > best.col) ||
+      (row === best.row && col === best.col && y > best.y)
+    ) {
+      best = { key, col, row, y }
     }
   }
-  return null
+  return best ? best.key : null
 }
 
 export function pick_tile(mx, my) {
@@ -295,10 +442,10 @@ export function pick_tile(mx, my) {
         const face = get_hit_face(mx, my, cx, top_y, draw_y, top_exposed)
         if (face) {
           const block_type = get_voxel_type(col, row, y)
-          if (block_type === "clover" && state.selected_slot === "till") {
+          if (is_plant_type(block_type) && state.selected_slot !== "dig") {
             const info = get_clover_info(`${col},${row},${y}`)
-            // let tilling pass through unready plants to tiles behind them
-            if (info.stage < 3) continue
+            // pass straight through growing plants so tiles behind them stay easy to target
+            if (state.selected_slot !== "till" || info.stage < 3) continue
           }
           return {
             col,

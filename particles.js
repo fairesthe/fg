@@ -1,5 +1,6 @@
 import {
   bump_coin,
+  bump_slot,
   ctx,
   half_tile_h,
   half_tile_w,
@@ -9,6 +10,7 @@ import {
   state,
   step_px,
   tile_w,
+  view_h,
   view_w,
 } from "./config.js"
 import { get_top_solid_y, tile_to_screen } from "./world.js"
@@ -19,6 +21,7 @@ const sand_particle_colors = ["#d9c27a", "#c7ad63", "#e3d192", "#b39952"]
 const stone_particle_colors = ["#7c7c7c", "#666666", "#949494", "#4f4f4f"]
 const rock_particle_colors = ["#8a8a8a", "#6e6e6e", "#a0a0a0", "#555555"]
 const sign_particle_colors = ["#9c6e3b", "#7a5228", "#b88750", "#593b1c"]
+const rainbow_particle_colors = ["#ff5c5c", "#ffa94d", "#ffe066", "#69db7c", "#4dabf7", "#da77f2"]
 const palette_cache = new WeakMap()
 
 function sample_tile_palette(img, fallback) {
@@ -108,6 +111,33 @@ export function spawn_break_particles(col, row, level, block_type) {
       color: pick_particle_color(palette),
       life: 0,
       max_life: 0.6 + Math.random() * 0.45,
+    })
+  }
+}
+
+export function spawn_rainbow_particles(col, row, level, count = 14, gentle = false) {
+  const pos = tile_to_screen(col, row)
+  const mid_level = Math.floor(height_levels / 2)
+  const ground_z = (level - mid_level) * step_px
+  const cx = pos.x + half_tile_w
+  const cy = pos.y - sprite_pad_y + 3 + half_tile_h
+
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2
+    const speed = gentle ? 4 + Math.random() * 10 : 16 + Math.random() * 34
+    const color = rainbow_particle_colors[Math.floor(Math.random() * rainbow_particle_colors.length)]
+    state.particles.push({
+      x: cx + (Math.random() - 0.5) * 14,
+      y: cy + (Math.random() - 0.5) * 8,
+      z: ground_z + 4 + Math.random() * 8,
+      vx: Math.cos(angle) * speed,
+      vy: Math.sin(angle) * speed * 0.5,
+      vz: gentle ? 30 + Math.random() * 25 : 55 + Math.random() * 55,
+      ground_z,
+      size: Math.random() < 0.35 ? 2 : 1,
+      color,
+      life: 0,
+      max_life: gentle ? 0.5 + Math.random() * 0.35 : 0.7 + Math.random() * 0.5,
     })
   }
 }
@@ -240,6 +270,33 @@ export function spawn_coin_drops(col, row, y, fc_amount, pc_amount) {
   push_coins("plantcoin", pc_amount, 33)
 }
 
+export function spawn_item_drops(col, row, y, item_type, count) {
+  if (count <= 0) return
+  const pos = tile_to_screen(col, row)
+  const mid_level = Math.floor(height_levels / 2)
+  const lift = (y - 1 - mid_level) * step_px
+  const sx = pos.x + half_tile_w - state.cam_x
+  const sy = pos.y - sprite_pad_y - lift - state.cam_y + 3 + half_tile_h - 6
+
+  for (let i = 0; i < count; i++) {
+    const angle = Math.random() * Math.PI * 2
+    const speed = 18 + Math.random() * 22
+    state.coin_drops.push({
+      type: item_type,
+      value: 1,
+      is_item: true,
+      x: sx,
+      y: sy,
+      vx: Math.cos(angle) * speed,
+      vy: -32 - Math.random() * 24,
+      age: 0,
+      delay: 0.28 + Math.random() * 0.22,
+      target_x: 16,
+      target_y: Math.round(view_h / 2),
+    })
+  }
+}
+
 export function update_coin_drops(dt) {
   if (state.coin_drops.length === 0) return
   for (let i = state.coin_drops.length - 1; i >= 0; i--) {
@@ -254,8 +311,13 @@ export function update_coin_drops(dt) {
       const dy = c.target_y - c.y
       const dist = Math.hypot(dx, dy)
       if (dist < 6) {
-        state.coins[c.type] = (state.coins[c.type] || 0) + c.value
-        bump_coin(c.type)
+        if (c.is_item) {
+          state.inventory[c.type] = (state.inventory[c.type] || 0) + c.value
+          bump_slot(c.type)
+        } else {
+          state.coins[c.type] = (state.coins[c.type] || 0) + c.value
+          bump_coin(c.type, 1.4, c.value)
+        }
         state.coin_drops.splice(i, 1)
         continue
       }
@@ -269,7 +331,11 @@ export function update_coin_drops(dt) {
 export function draw_coin_drops(target_ctx = ctx) {
   if (state.coin_drops.length === 0) return
   for (const c of state.coin_drops) {
-    const img = c.type === "fishcoin" ? state.fishcoin_img : state.plantcoin_img
+    let img = null
+    if (c.type === "fishcoin") img = state.fishcoin_img
+    else if (c.type === "plantcoin") img = state.plantcoin_img
+    else if (c.type === "wood") img = state.wood_img
+    else if (c.type === "golden_wood") img = state.golden_wood_img
     if (!img) continue
     target_ctx.drawImage(img, Math.round(c.x - 6), Math.round(c.y - 6), 12, 12)
   }

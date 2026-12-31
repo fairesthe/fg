@@ -3,13 +3,17 @@ import {
   bump_slot,
   canvas,
   copy_perf_btn,
+  save_btn,
+  reset_save_btn,
   half_tile_h,
-  hotbar_slots,
+  toolbar_slots,
   min_y,
   pixel_size_input,
   pixel_size_label,
   plant_defs,
   reward_range,
+  mythic_config,
+  clover_luck_config,
   sign_input,
   sign_modal,
   sign_save_btn,
@@ -21,7 +25,8 @@ import {
   water_level,
   world_radius,
 } from "./config.js"
-import { spawn_break_particles, spawn_coin_drops } from "./particles.js"
+import { spawn_break_particles, spawn_coin_drops, spawn_item_drops, spawn_rainbow_particles } from "./particles.js"
+import { clear_garden_save, load_garden, load_image, parse_hole_man_yaml, parse_plants_yaml, save_garden, set_hole_line, tint_sprite_gold } from "./data.js"
 import {
   get_bag_button_rect,
   get_guide_arrow_rects,
@@ -29,23 +34,17 @@ import {
   get_guide_spread_count,
   get_hole_close_rect,
   get_hole_help_rect,
-  get_hotbar_layout,
+  get_shop_arrow_rects,
+  get_shop_arrow_slots,
+  get_shop_page_count,
+  get_toolbar_layout,
+  get_visible_toolbar_slots,
   get_shop_layout,
   pick_coin_counter,
-  render,
-  request_render,
-} from "./render.js"
-import { get_base_level, get_clover_info, has_natural_rock, is_solid, pick_plant, pick_tile, tile_to_screen } from "./world.js"
-
-// assets --------------------
-function load_image(src) {
-  return new Promise((resolve, reject) => {
-    const img = new Image()
-    img.onload = () => resolve(img)
-    img.onerror = reject
-    img.src = src
-  })
-}
+} from "./ui.js"
+import { toggle_fishing_cast } from "./fishing.js"
+import { render, request_render } from "./render.js"
+import { clear_voxel_cache, get_base_level, get_clover_info, get_clover_luck_bonus, has_natural_rock, is_plant_type, is_solid, pick_plant, pick_tile, tile_to_screen } from "./world.js"
 
 function get_ring_neighbors(col, row) {
   const is_odd = Math.abs(row % 2) === 1
@@ -159,16 +158,28 @@ function build_map() {
   state.hovered_sign_key = null
   state.hovered_hole_key = null
   state.hovered_plant_key = null
+  state.discovered_plants.clear()
+  state.shop_page = 0
+  state.hovered_shop_arrow = null
   state.spawn_sign_key = null
   state.spawn_hole_key = null
   state.hovering_spawn_sign = false
-  state.inventory.sprout = 1
+  state.inventory.clover = 1
+  for (const id of Object.keys(plant_defs)) {
+    if (id !== "clover") state.inventory[id] = 0
+  }
   state.inventory.grasstop = 0
   state.inventory.dirt = 0
   state.inventory.sand = 0
   state.inventory.stone = 0
+  state.inventory.ore = 0
+  state.inventory.wood = 0
+  state.inventory.golden_wood = 0
   state.inventory.rock = 0
   state.inventory.sign = 0
+  state.inventory.move = 0
+  state.moving_plant = null
+  state.has_rod = false
   state.coins.fishcoin = 0
   state.coins.plantcoin = 0
   state.coin_drops = []
@@ -198,8 +209,8 @@ function pick_guide_button(mx, my) {
   return mx >= r.x && mx <= r.x + r.w && my >= r.y && my <= r.y + r.h
 }
 
-function pick_hotbar_slot(mx, my) {
-  const layout = get_hotbar_layout()
+function pick_toolbar_slot(mx, my) {
+  const layout = get_toolbar_layout()
   if (
     mx < layout.x ||
     mx > layout.x + layout.total_w ||
@@ -216,65 +227,6 @@ function pick_hotbar_slot(mx, my) {
     }
   }
   return null
-}
-
-function parse_plants_yaml(text) {
-  let section = null
-  let current_id = null
-  for (const raw_line of text.replace(/\r/g, "").split("\n")) {
-    if (!raw_line.trim() || raw_line.trim().startsWith("#")) continue
-    const indent = raw_line.search(/\S/)
-    const trimmed = raw_line.trim()
-    const colon = trimmed.indexOf(":")
-    if (colon === -1) continue
-    const k = trimmed.slice(0, colon).trim()
-    const v = trimmed.slice(colon + 1).trim()
-
-    if (indent === 0) {
-      section = k
-      current_id = null
-    } else if (section === "stage_split" && indent === 2) {
-      const num = Number(v)
-      if (k === "0_to_1" && !Number.isNaN(num)) stage_split.s0 = num
-      else if (k === "1_to_2" && !Number.isNaN(num)) stage_split.s1 = num
-      else if (k === "2_to_3" && !Number.isNaN(num)) stage_split.s2 = num
-    } else if (section === "reward_range" && indent === 2) {
-      const num = Number(v)
-      if (k === "fishcoin" && !Number.isNaN(num)) reward_range.fishcoin = num
-      else if (k === "plantcoin" && !Number.isNaN(num)) reward_range.plantcoin = num
-    } else if (section === "plants" && indent === 2) {
-      current_id = k
-      plant_defs[current_id] = { id: current_id }
-    } else if (section === "plants" && indent === 4 && current_id) {
-      if (v === "true") plant_defs[current_id][k] = true
-      else if (v === "false") plant_defs[current_id][k] = false
-      else if (v !== "" && !Number.isNaN(Number(v))) plant_defs[current_id][k] = Number(v)
-      else plant_defs[current_id][k] = v
-    }
-  }
-}
-
-function parse_hole_man_yaml(text) {
-  const result = { greetings: [], cant_afford: [], bought: [], help: [] }
-  let section = null
-  for (const raw_line of text.replace(/\r/g, "").split("\n")) {
-    const trimmed = raw_line.trim()
-    if (!trimmed || trimmed.startsWith("#")) continue
-    if (trimmed.endsWith(":")) {
-      const key = trimmed.slice(0, -1).trim()
-      if (result[key]) section = key
-    } else if (trimmed.startsWith("- ") && section) {
-      result[section].push(trimmed.slice(2).trim())
-    }
-  }
-  return result
-}
-
-function set_hole_line(category, fallback) {
-  const pool = state.hole_dialogue[category]
-  const list = pool && pool.length > 0 ? pool : [fallback]
-  state.hole_current_line = list[Math.floor(Math.random() * list.length)]
-  state.hole_typed_chars = 0
 }
 
 function pick_shop_item(mx, my) {
@@ -356,10 +308,11 @@ async function start() {
   ])
   if (loaded_plants_yaml) parse_plants_yaml(loaded_plants_yaml)
 
-  // auto-load seed + 4 stage sprites for every plant defined in plants.yaml
+  // auto-load seed and 4 stage sprites for every plant defined in plants.yaml
   const plant_ids = Object.keys(plant_defs)
   await Promise.all(
     plant_ids.map(async (id) => {
+      if (id === "golden_tree") return
       const [seed, s0, s1, s2, s3] = await Promise.all([
         load_image(`assets/plants/${id}/fishcoin_${id}_seed.png`),
         load_image(`assets/plants/${id}/fishcoin_${id}_0.png`),
@@ -370,11 +323,37 @@ async function start() {
       state.plant_imgs[id] = { seed, stages: [s0, s1, s2, s3] }
     })
   )
+  // derive golden_tree directly by tinting tree sprites so art stays in sync
+  if (plant_defs.golden_tree && state.plant_imgs.tree) {
+    const t = state.plant_imgs.tree
+    state.plant_imgs.golden_tree = {
+      seed: tint_sprite_gold(t.seed, true),
+      stages: [t.stages[0], tint_sprite_gold(t.stages[1]), tint_sprite_gold(t.stages[2]), tint_sprite_gold(t.stages[3])],
+    }
+  }
+  for (const id of plant_ids) {
+    if (!(id in state.inventory)) state.inventory[id] = 0
+    if (!toolbar_slots.some((s) => s.id === id)) {
+      toolbar_slots.push({
+        id,
+        key: null,
+        is_block: true,
+        name: plant_defs[id].seed_name || plant_defs[id].name || `${id} seed`,
+      })
+    }
+  }
 
   state.tile_img = loaded_tile
   state.dirt_img = loaded_dirt
   state.sand_img = loaded_sand
   state.stone_img = loaded_stone
+  const [loaded_wood, loaded_golden_wood] = await Promise.all([
+    load_image("assets/tiles/tile_wood.png"),
+    load_image("assets/tiles/tile_golden_wood.png"),
+  ])
+  state.wood_img = loaded_wood
+  state.golden_wood_img = loaded_golden_wood
+  state.ore_img = await load_image("assets/tiles/fishcoin_ore_tile.png").catch(() => null)
   state.rock_img = loaded_rock
   state.sign_img = loaded_sign
   state.hole_img = loaded_hole
@@ -382,11 +361,23 @@ async function start() {
   state.dig_img = loaded_dig
   state.till_img = loaded_till
   state.camera_img = loaded_camera
+  state.move_img = await load_image("assets/items/move.png").catch(() => null)
+  const [loaded_fish, loaded_rod, loaded_bobber, loaded_hook] = await Promise.all([
+    load_image("assets/items/fish.png"),
+    load_image("assets/fishing/rod.png"),
+    load_image("assets/fishing/bobber.png"),
+    load_image("assets/fishing/hook.png"),
+  ])
+  state.fish_img = loaded_fish
+  state.rod_img = loaded_rod
+  state.bobber_img = loaded_bobber
+  state.hook_img = loaded_hook
   state.grasstop_img = loaded_grasstop
   state.sprout_img = state.plant_imgs.clover ? state.plant_imgs.clover.seed : loaded_sprout
   state.clover_imgs = state.plant_imgs.clover
     ? state.plant_imgs.clover.stages
     : [loaded_clover_1, loaded_clover_2, loaded_clover_3, loaded_clover_4]
+  state.tulip_flower_img = await load_image("assets/plants/tulip/fishcoin_tulip_flower.png").catch(() => null)
   state.fishcoin_img = loaded_fishcoin
   state.plantcoin_img = loaded_plantcoin
   state.guidebook_img = loaded_guidebook
@@ -394,15 +385,53 @@ async function start() {
   state.nope_img = loaded_nope
   state.book_ui_img = loaded_book_ui
   state.pagearrow_img = loaded_pagearrow
+  const [tt_luck, tt_mythic, tt_water, tt_arrow, tt_boost] = await Promise.all([
+    load_image("assets/ui/plant_tooltip/buff_luck.png"),
+    load_image("assets/ui/plant_tooltip/buff_mythic.png"),
+    load_image("assets/ui/plant_tooltip/buff_water.png"),
+    load_image("assets/ui/plant_tooltip/icon_arrow.png"),
+    load_image("assets/ui/plant_tooltip/icon_boost.png"),
+  ])
+  state.tooltip_imgs = { luck: tt_luck, mythic: tt_mythic, water: tt_water, arrow: tt_arrow, boost: tt_boost }
   state.decor_grass_imgs = [loaded_decor_1, loaded_decor_2]
   state.welcome_text = loaded_welcome
   state.guide_text = loaded_guide
   state.hole_dialogue = loaded_hole_man
     ? parse_hole_man_yaml(loaded_hole_man)
     : { greetings: ["get your seed here"], cant_afford: ["not enough plantcoin"], bought: ["enjoy!"] }
-  build_map()
+  if (!load_garden()) {
+    build_map()
+    save_garden()
+  }
   update_pixel_size()
   render()
+
+  let save_timer = null
+  const schedule_save = () => {
+    if (save_timer !== null) clearTimeout(save_timer)
+    save_timer = setTimeout(() => {
+      save_timer = null
+      save_garden()
+    }, 300)
+  }
+  window.addEventListener("beforeunload", save_garden)
+  setInterval(save_garden, 5000)
+
+  if (save_btn) {
+    save_btn.addEventListener("click", () => {
+      save_garden()
+      save_btn.textContent = "saved!"
+      setTimeout(() => {
+        save_btn.textContent = "save"
+      }, 900)
+    })
+  }
+  if (reset_save_btn) {
+    reset_save_btn.addEventListener("click", () => {
+      clear_garden_save()
+      location.reload()
+    })
+  }
 
   pixel_size_input.addEventListener("input", update_pixel_size)
 
@@ -478,6 +507,11 @@ async function start() {
 
   window.addEventListener("keydown", (e) => {
     if (state.editing_sign_key) return
+    if (e.key === "Escape" && state.moving_plant) {
+      restore_moving_plant()
+      request_render()
+      return
+    }
     if (e.key === "Escape" && state.hole_open) {
       state.hole_open = false
       request_render()
@@ -488,15 +522,18 @@ async function start() {
       request_render()
       return
     }
-    const slot = hotbar_slots.find((s) => s.key === e.key)
+    const digit_idx = e.key === "0" ? 9 : e.key >= "1" && e.key <= "9" ? Number(e.key) - 1 : -1
+    if (digit_idx < 0) return
+    const visible = get_visible_toolbar_slots()
+    const slot = visible[digit_idx]
     if (!slot) return
-    if (slot.is_block && (state.inventory[slot.id] || 0) <= 0) return
     state.selected_slot = state.selected_slot === slot.id ? null : slot.id
+    if (state.selected_slot !== "move" && state.moving_plant) restore_moving_plant()
     if (!state.selected_slot) state.hover_tile = null
     request_render()
   })
 
-  // drag anywhere to pan camera, click to use active hotbar slot
+  // drag anywhere to pan camera, click to use active toolbar slot
   // dig: left click breaks
   // till: left click tills
   // camera: left click takes screenshot
@@ -505,7 +542,41 @@ async function start() {
   let moved = false
   let hold_broke = false
   let hold_timer = null
-  let down_on_hotbar = false
+  let shop_hold_timer = null
+  let shop_repeat_timer = null
+
+  const clear_shop_hold = () => {
+    if (shop_hold_timer !== null) {
+      clearTimeout(shop_hold_timer)
+      shop_hold_timer = null
+    }
+    if (shop_repeat_timer !== null) {
+      clearInterval(shop_repeat_timer)
+      shop_repeat_timer = null
+    }
+  }
+
+  const buy_shop_item = (item) => {
+    if (!item || !state.hole_open) return false
+    if ((state.coins.plantcoin || 0) < item.def.cost_pc) {
+      set_hole_line("cant_afford", "not enough plantcoin")
+      request_render()
+      return false
+    }
+    state.coins.plantcoin -= item.def.cost_pc
+    bump_coin("plantcoin", 1.4, -item.def.cost_pc)
+    const inv_key = item.id
+    if (inv_key === "fish") {
+      state.has_rod = true
+    } else {
+      state.inventory[inv_key] = (state.inventory[inv_key] || 0) + 1
+    }
+    bump_slot(inv_key)
+    set_hole_line("bought", "enjoy your seed!")
+    request_render()
+    return inv_key !== "fish"
+  }
+  let down_on_toolbar = false
   let grid_hidden_after_pan = false
   let down_x = 0
   let down_y = 0
@@ -546,7 +617,102 @@ async function start() {
       canvas.style.cursor = "grabbing"
       return
     }
+    if (
+      state.moving_plant &&
+      !state.is_panning &&
+      !state.toolbar_hover &&
+      !state.guide_hover &&
+      !state.bag_hover &&
+      !state.guide_open &&
+      !state.hole_open &&
+      !state.editing_sign_key
+    ) {
+      canvas.style.cursor = "none"
+      return
+    }
+    if (
+      state.selected_slot === "fish" &&
+      !state.toolbar_hover &&
+      !state.guide_hover &&
+      !state.bag_hover &&
+      !state.guide_open &&
+      !state.hole_open &&
+      !state.editing_sign_key
+    ) {
+      canvas.style.cursor = "none"
+      return
+    }
+    if (state.selected_slot === "till" && (drag_harvesting || is_plant_harvestable(state.hovered_plant_key))) {
+      canvas.style.cursor = get_scaled_outlined_cursor(state.till_img, 4, 20)
+      return
+    }
+    if (is_plant_type(state.selected_slot) && (state.inventory[state.selected_slot] || 0) > 0) {
+      const seed_img = state.plant_imgs[state.selected_slot] ? state.plant_imgs[state.selected_slot].seed : null
+      if (seed_img && (drag_planting || (state.hover_tile && state.mouse_pos))) {
+        const hit = drag_planting ? null : pick_tile(state.mouse_pos.x, state.mouse_pos.y)
+        const on_dirt =
+          drag_planting ||
+          (hit && !hit.is_water && hit.block_type === "dirt" && hit.face === "top" && !is_solid(hit.col, hit.row, hit.y + 1))
+        if (on_dirt) {
+          canvas.style.cursor = get_scaled_outlined_cursor(seed_img, seed_img.width / 2, seed_img.height / 2)
+          return
+        }
+      }
+    }
     canvas.style.cursor = "grab"
+  }
+
+  let drag_harvesting = false
+  let drag_planting = false
+  const cursor_cache = new WeakMap()
+
+  const get_scaled_outlined_cursor = (icon, hx, hy) => {
+    const scale = Number(pixel_size_input.value)
+    if (!icon) return "pointer"
+    let by_scale = cursor_cache.get(icon)
+    if (!by_scale) {
+      by_scale = new Map()
+      cursor_cache.set(icon, by_scale)
+    }
+    const cached = by_scale.get(scale)
+    if (cached) return cached
+    const cw = icon.width + 2
+    const ch = icon.height + 2
+    const base = document.createElement("canvas")
+    base.width = cw
+    base.height = ch
+    const bctx = base.getContext("2d")
+    bctx.imageSmoothingEnabled = false
+    const mask = document.createElement("canvas")
+    mask.width = icon.width
+    mask.height = icon.height
+    const mctx = mask.getContext("2d")
+    mctx.drawImage(icon, 0, 0)
+    mctx.globalCompositeOperation = "source-atop"
+    mctx.fillStyle = "#000000"
+    mctx.fillRect(0, 0, icon.width, icon.height)
+    bctx.drawImage(mask, 0, 1)
+    bctx.drawImage(mask, 2, 1)
+    bctx.drawImage(mask, 1, 0)
+    bctx.drawImage(mask, 1, 2)
+    bctx.drawImage(icon, 1, 1)
+
+    const w = cw * scale
+    const h = ch * scale
+    const off = document.createElement("canvas")
+    off.width = w
+    off.height = h
+    const octx = off.getContext("2d")
+    octx.imageSmoothingEnabled = false
+    octx.drawImage(base, 0, 0, w, h)
+    const val = `url("${off.toDataURL()}") ${Math.round((hx + 1) * scale)} ${Math.round((hy + 1) * scale)}, pointer`
+    by_scale.set(scale, val)
+    return val
+  }
+
+  const is_plant_harvestable = (key) => {
+    if (!key || !state.plants.has(key)) return false
+    return get_clover_info(key).stage >= 3
   }
 
   const refresh_hover = () => {
@@ -561,29 +727,105 @@ async function start() {
     update_cursor()
   }
 
+  const get_clover_luck = () => get_clover_luck_bonus().luck_bonus
+
+  const restore_moving_plant = () => {
+    const mp = state.moving_plant
+    if (!mp) return
+    state.placed_voxels.set(mp.key, mp.plant.type)
+    state.plants.set(mp.key, mp.plant)
+    mp.plant.last_growth_at = Date.now()
+    state.moving_plant = null
+    clear_voxel_cache()
+    state.world_dirty = true
+  }
+
+  const use_move_box = (pos, hit) => {
+    if (!state.moving_plant) {
+      if ((state.inventory.move || 0) <= 0) return
+      const pkey = pick_plant(pos.x, pos.y) || (hit && is_plant_type(hit.block_type) ? `${hit.col},${hit.row},${hit.y}` : null)
+      if (!pkey) return
+      const plant = state.plants.get(pkey)
+      if (!plant) return
+      state.moving_plant = { key: pkey, plant }
+      state.placed_voxels.delete(pkey)
+      state.plants.delete(pkey)
+      if (state.hovered_plant_key === pkey) state.hovered_plant_key = null
+      clear_voxel_cache()
+      state.world_dirty = true
+      refresh_hover()
+      request_render()
+      return
+    }
+    // place carried plant onto any empty dirt top and consume 1 moving box
+    if (!hit || hit.is_water || hit.block_type !== "dirt" || hit.face !== "top") return
+    const ty = hit.y + 1
+    if (is_solid(hit.col, hit.row, ty)) return
+    const tkey = `${hit.col},${hit.row},${ty}`
+    if (tkey === state.moving_plant.key) {
+      // putting it back on the same tile cancels cleanly without spending a box
+      restore_moving_plant()
+      refresh_hover()
+      request_render()
+      return
+    }
+    const plant = state.moving_plant.plant
+    plant.last_growth_at = Date.now()
+    state.placed_voxels.set(tkey, plant.type)
+    state.plants.set(tkey, plant)
+    const col_key = `${hit.col},${hit.row}`
+    const prev_max = state.col_max_y.get(col_key)
+    if (prev_max === undefined || ty > prev_max) state.col_max_y.set(col_key, ty)
+    state.moving_plant = null
+    state.inventory.move = Math.max(0, (state.inventory.move || 0) - 1)
+    bump_slot("move")
+    if (state.selected_slot === "move") {
+      state.selected_slot = null
+      state.hover_tile = null
+    }
+    clear_voxel_cache()
+    state.world_dirty = true
+    refresh_hover()
+    request_render()
+  }
+
   const place_block_at = (hit) => {
     const block_type = state.selected_slot
-    if (!block_type || block_type === "till" || block_type === "dig" || block_type === "camera") return
+    if (!block_type || block_type === "till" || block_type === "dig" || block_type === "camera" || block_type === "fish" || block_type === "move") return
     if (state.inventory[block_type] <= 0) return
 
-    // planting fishcoin clover seed on top of soil places fishcoin_clover_1
-    if (block_type === "sprout") {
+    // planting any seed from plants.yaml on top of soil
+    if (is_plant_type(block_type)) {
       if (hit.is_water || hit.block_type !== "dirt" || hit.face !== "top") return
       const ty = hit.y + 1
       if (is_solid(hit.col, hit.row, ty)) return
       const tkey = `${hit.col},${hit.row},${ty}`
-      state.removed_voxels.delete(tkey)
-      state.placed_voxels.set(tkey, "clover")
-      state.plants.set(tkey, { type: "clover", planted_at: Date.now() })
+      // keep removed_voxels intact so harvesting doesnt restore dug terrain
+      state.placed_voxels.set(tkey, block_type)
+      clear_voxel_cache()
+      const luck = get_clover_luck()
+      const is_mythic = Math.random() < mythic_config.chance * (1 + luck)
+      const now = Date.now()
+      const tulip_hues = [0, 25, 215, 275, 310, 335]
+      const flower_hue = block_type === "tulip" ? tulip_hues[Math.floor(Math.random() * tulip_hues.length)] : 0
+      state.plants.set(tkey, {
+        type: block_type,
+        planted_at: now,
+        growth_ms: 0,
+        last_growth_at: now,
+        grown_at: null,
+        is_mythic,
+        flower_hue,
+      })
       const col_key = `${hit.col},${hit.row}`
       const prev_max = state.col_max_y.get(col_key)
       if (prev_max === undefined || ty > prev_max) {
         state.col_max_y.set(col_key, ty)
       }
-      state.inventory.sprout--
+      state.inventory[block_type]--
       state.world_dirty = true
-      bump_slot("sprout")
-      if (state.inventory.sprout <= 0 && state.selected_slot === "sprout") {
+      bump_slot(block_type)
+      if (state.inventory[block_type] <= 0 && state.selected_slot === block_type) {
         state.selected_slot = "till"
         state.hover_tile = null
       }
@@ -647,7 +889,7 @@ async function start() {
       open_sign_modal(tkey)
     }
     if (state.inventory[block_type] <= 0 && state.selected_slot === block_type) {
-      state.selected_slot = block_type === "clover" || block_type === "sprout" ? "till" : null
+      state.selected_slot = is_plant_type(block_type) ? "till" : null
       state.hover_tile = null
     }
     refresh_hover()
@@ -662,29 +904,43 @@ async function start() {
     if (info.stage < 3) return false
 
     const def = plant_defs[plant.type] || { reward_fc: 10, reward_pc: 10, grow_seconds: 60, multi_harvest: false }
-    const roll = (base, spread) => Math.max(1, Math.round(base * (1 + (Math.random() * 2 - 1) * spread)))
-    const fc = roll(def.reward_fc, reward_range.fishcoin)
-    const pc = roll(def.reward_pc, reward_range.plantcoin)
+    state.discovered_plants.add(plant.type)
+    const luck = get_clover_luck()
+    const roll = (base, spread) => Math.max(1, Math.round(base * (1 + Math.min(1, Math.random() + luck * 0.15) * spread)))
+    const mult = plant.is_mythic ? mythic_config.reward_mult : 1
+    const fc = roll(def.reward_fc, reward_range.fishcoin) * mult
+    const pc = roll(def.reward_pc, reward_range.plantcoin) * mult
     spawn_break_particles(col, row, y, "clover")
+    if (plant.is_mythic) spawn_rainbow_particles(col, row, y - 1, 22, false)
     spawn_coin_drops(col, row, y, fc, pc)
 
     if (def.multi_harvest && is_till) {
       // reset multi-harvest plant back to stage 2
       const regrow_offset = def.grow_seconds * 1000 * (stage_split.s0 + stage_split.s1)
-      plant.planted_at = Date.now() - regrow_offset
+      const now = Date.now()
+      plant.planted_at = now - regrow_offset
+      plant.growth_ms = regrow_offset
+      plant.last_growth_at = now
+      plant.grown_at = null
       plant.last_stage = 2
-      plant.stage_changed_at = Date.now()
+      plant.stage_changed_at = now
     } else {
       state.placed_voxels.delete(key)
       state.plants.delete(key)
+      clear_voxel_cache()
       if (key === state.hovered_plant_key) state.hovered_plant_key = null
-      if (def.multi_harvest) {
-        state.inventory.sprout++
-        bump_slot("sprout")
+      if (plant.type === "tree" || plant.type === "golden_tree") {
+        const wood_key = plant.type === "golden_tree" ? "golden_wood" : "wood"
+        const drop = 2 + Math.floor(Math.random() * 3)
+        spawn_item_drops(col, row, y, wood_key, drop)
+      } else if (def.multi_harvest) {
+        state.inventory[plant.type] = (state.inventory[plant.type] || 0) + 1
+        bump_slot(plant.type)
       }
     }
 
     state.world_dirty = true
+    clear_voxel_cache()
     state.last_tick_time = performance.now()
     refresh_hover()
     request_render()
@@ -693,11 +949,13 @@ async function start() {
 
   const dig_block_at = (hit) => {
     if (hit.is_water || hit.y <= min_y) return
-    if (hit.block_type === "clover" && harvest_plant_at(hit.col, hit.row, hit.y, false)) {
+    if (is_plant_type(hit.block_type) && harvest_plant_at(hit.col, hit.row, hit.y, false)) {
       return
     }
     const key = `${hit.col},${hit.row},${hit.y}`
     spawn_break_particles(hit.col, hit.row, hit.y, hit.block_type)
+    const dug_plant = state.plants.get(key)
+    if (dug_plant && dug_plant.is_mythic) spawn_rainbow_particles(hit.col, hit.row, hit.y - 1, 14, false)
     if (state.placed_voxels.has(key)) {
       state.placed_voxels.delete(key)
     }
@@ -720,9 +978,15 @@ async function start() {
       state.inventory.grasstop++
       bump_slot("dirt")
       bump_slot("grasstop")
-    } else if (hit.block_type === "clover") {
-      state.inventory.sprout++
-      bump_slot("sprout")
+    } else if (hit.block_type === "ore") {
+      // natural ore bursts into fishcoin and drops stone so you cant farm it forever
+      const fc = 25 + Math.floor(Math.random() * 51)
+      spawn_coin_drops(hit.col, hit.row, hit.y, fc, 0)
+      state.inventory.stone++
+      bump_slot("stone")
+    } else if (is_plant_type(hit.block_type)) {
+      state.inventory[hit.block_type] = (state.inventory[hit.block_type] || 0) + 1
+      bump_slot(hit.block_type)
     } else {
       state.inventory[hit.block_type]++
       bump_slot(hit.block_type)
@@ -779,42 +1043,75 @@ async function start() {
     }
     if (state.hole_open) {
       const pos = get_mouse_canvas_pos(e)
+      const shop_arrows = get_shop_arrow_rects()
+      if (
+        shop_arrows.left &&
+        pos.x >= shop_arrows.left.x &&
+        pos.x <= shop_arrows.left.x + shop_arrows.left.w &&
+        pos.y >= shop_arrows.left.y &&
+        pos.y <= shop_arrows.left.y + shop_arrows.left.h
+      ) {
+        state.shop_page = Math.max(0, state.shop_page - 1)
+        down_on_toolbar = true
+        request_render()
+        return
+      }
+      if (
+        shop_arrows.right &&
+        pos.x >= shop_arrows.right.x &&
+        pos.x <= shop_arrows.right.x + shop_arrows.right.w &&
+        pos.y >= shop_arrows.right.y &&
+        pos.y <= shop_arrows.right.y + shop_arrows.right.h
+      ) {
+        state.shop_page = Math.min(get_shop_page_count() - 1, state.shop_page + 1)
+        down_on_toolbar = true
+        request_render()
+        return
+      }
+      // ignore clicks where an inactive page arrow sits so it doesnt close the shop
+      const arrow_slots = get_shop_arrow_slots()
+      const in_rect = (r) => r && pos.x >= r.x && pos.x <= r.x + r.w && pos.y >= r.y && pos.y <= r.y + r.h
+      if (in_rect(arrow_slots.left) || in_rect(arrow_slots.right)) {
+        down_on_toolbar = true
+        return
+      }
       const help = get_hole_help_rect()
       if (help && pos.x >= help.x && pos.x <= help.x + help.w && pos.y >= help.y && pos.y <= help.y + help.h) {
         const clover_cost = plant_defs.clover ? plant_defs.clover.cost_pc : 5
-        state.coins.plantcoin = Math.max(state.coins.plantcoin || 0, clover_cost)
-        bump_coin("plantcoin")
+        const prev_pc = state.coins.plantcoin || 0
+        state.coins.plantcoin = Math.max(prev_pc, clover_cost)
+        bump_coin("plantcoin", 1.4, Math.max(0, state.coins.plantcoin - prev_pc))
         set_hole_line("help", "i feel bad, here you go")
         state.hovered_help_btn = false
-        down_on_hotbar = true
+        down_on_toolbar = true
         request_render()
         return
       }
       const item = pick_shop_item(pos.x, pos.y)
       if (item) {
-        if ((state.coins.plantcoin || 0) < item.def.cost_pc) {
-          set_hole_line("cant_afford", "not enough plantcoin")
-        } else {
-          state.coins.plantcoin -= item.def.cost_pc
-          bump_coin("plantcoin")
-          const inv_key = item.id === "clover" ? "sprout" : item.id
-          state.inventory[inv_key] = (state.inventory[inv_key] || 0) + 1
-          bump_slot(inv_key)
-          set_hole_line("bought", "enjoy your seed!")
+        clear_shop_hold()
+        const bought = buy_shop_item(item)
+        if (bought) {
+          // terraria-style hold to rapid-buy after a short pause
+          shop_hold_timer = setTimeout(() => {
+            shop_hold_timer = null
+            shop_repeat_timer = setInterval(() => {
+              if (!buy_shop_item(item)) clear_shop_hold()
+            }, 80)
+          }, 450)
         }
-        down_on_hotbar = true
-        request_render()
+        down_on_toolbar = true
         return
       }
       state.hole_open = false
       state.hovered_shop_id = null
-      down_on_hotbar = true
+      down_on_toolbar = true
       request_render()
       return
     }
     const pos = get_mouse_canvas_pos(e)
     if (pick_guide_button(pos.x, pos.y)) {
-      down_on_hotbar = true
+      down_on_toolbar = true
       state.guide_open = !state.guide_open
       if (state.guide_open) {
         state.hover_tile = null
@@ -834,7 +1131,7 @@ async function start() {
         pos.y <= arrows.left.y + arrows.left.h
       ) {
         state.guide_page = Math.max(0, state.guide_page - 1)
-        down_on_hotbar = true
+        down_on_toolbar = true
         request_render()
         return
       }
@@ -846,7 +1143,7 @@ async function start() {
         pos.y <= arrows.right.y + arrows.right.h
       ) {
         state.guide_page = Math.min(get_guide_spread_count() - 1, state.guide_page + 1)
-        down_on_hotbar = true
+        down_on_toolbar = true
         request_render()
         return
       }
@@ -863,23 +1160,57 @@ async function start() {
           pos.y <= by + state.book_ui_img.height + extra_h
         if (!inside) {
           state.guide_open = false
-          down_on_hotbar = true
+          down_on_toolbar = true
           request_render()
         }
       }
       return
     }
 
-    const slot_id = pick_hotbar_slot(pos.x, pos.y)
+    const slot_id = pick_toolbar_slot(pos.x, pos.y)
     if (slot_id) {
-      down_on_hotbar = true
+      down_on_toolbar = true
       state.selected_slot = state.selected_slot === slot_id ? null : slot_id
+      if (state.selected_slot !== "move" && state.moving_plant) restore_moving_plant()
       if (!state.selected_slot) state.hover_tile = null
       request_render()
       return
     }
 
-    down_on_hotbar = false
+    if (e.button === 0 && state.selected_slot === "till") {
+      const pkey = pick_plant(pos.x, pos.y)
+      if (is_plant_harvestable(pkey)) {
+        const [pc, pr, py] = pkey.split(",").map(Number)
+        drag_harvesting = true
+        down_on_toolbar = false
+        is_down = false
+        moved = false
+        hold_broke = false
+        clear_hold_timer()
+        harvest_plant_at(pc, pr, py, true)
+        update_cursor()
+        return
+      }
+    }
+
+    if (e.button === 0 && is_plant_type(state.selected_slot) && (state.inventory[state.selected_slot] || 0) > 0) {
+      const hit = pick_tile(pos.x, pos.y)
+      if (hit && !hit.is_water && hit.block_type === "dirt" && hit.face === "top" && !is_solid(hit.col, hit.row, hit.y + 1)) {
+        drag_planting = true
+        down_on_toolbar = false
+        is_down = false
+        moved = false
+        hold_broke = false
+        clear_hold_timer()
+        place_block_at(hit)
+        if ((state.inventory[state.selected_slot] || 0) <= 0 || !is_plant_type(state.selected_slot)) {
+          drag_planting = false
+        }
+        return
+      }
+    }
+
+    down_on_toolbar = false
     is_down = true
     moved = false
     hold_broke = false
@@ -890,7 +1221,7 @@ async function start() {
     clear_hold_timer()
     update_cursor()
 
-    const slot = hotbar_slots.find((s) => s.id === state.selected_slot)
+    const slot = toolbar_slots.find((s) => s.id === state.selected_slot)
     if (e.button === 0 && slot && slot.is_block) {
       hold_timer = setTimeout(() => {
         hold_timer = null
@@ -906,10 +1237,10 @@ async function start() {
 
   canvas.addEventListener("mouseleave", () => {
     clear_hold_timer()
-    if (!state.hover_tile && !state.mouse_pos && !state.hotbar_hover && !state.hovering_spawn_sign && !state.hovered_sign_key && !state.hovered_hole_key && !state.hovered_coin_id && !state.guide_hover && !state.bag_hover) return
+    if (!state.hover_tile && !state.mouse_pos && !state.toolbar_hover && !state.hovering_spawn_sign && !state.hovered_sign_key && !state.hovered_hole_key && !state.hovered_coin_id && !state.guide_hover && !state.bag_hover) return
     state.hover_tile = null
     state.mouse_pos = null
-    state.hotbar_hover = false
+    state.toolbar_hover = false
     state.hovered_slot_id = null
     state.hovered_coin_id = null
     state.hovered_sign_key = null
@@ -930,6 +1261,8 @@ async function start() {
         state.hover_tile = null
       }
       if (moved) {
+        state.is_panning = true
+        state.mouse_pos = get_mouse_canvas_pos(e)
         update_cursor()
         const scale = Number(pixel_size_input.value)
         state.cam_x = Math.max(-world_radius, Math.min(world_radius, state.cam_x - (e.clientX - last_x) / scale))
@@ -939,6 +1272,34 @@ async function start() {
         request_render()
         return
       }
+    }
+
+    if (drag_harvesting) {
+      state.mouse_pos = get_mouse_canvas_pos(e)
+      const pkey = pick_plant(state.mouse_pos.x, state.mouse_pos.y)
+      if (is_plant_harvestable(pkey)) {
+        const [pc, pr, py] = pkey.split(",").map(Number)
+        harvest_plant_at(pc, pr, py, true)
+      }
+      refresh_hover()
+      request_render()
+      return
+    }
+
+    if (drag_planting) {
+      state.mouse_pos = get_mouse_canvas_pos(e)
+      if (is_plant_type(state.selected_slot) && (state.inventory[state.selected_slot] || 0) > 0) {
+        const hit = pick_tile(state.mouse_pos.x, state.mouse_pos.y)
+        if (hit && !hit.is_water && hit.block_type === "dirt" && hit.face === "top" && !is_solid(hit.col, hit.row, hit.y + 1)) {
+          place_block_at(hit)
+        }
+      }
+      if (!is_plant_type(state.selected_slot) || (state.inventory[state.selected_slot] || 0) <= 0) {
+        drag_planting = false
+      }
+      refresh_hover()
+      request_render()
+      return
     }
 
     if (grid_hidden_after_pan) {
@@ -969,7 +1330,31 @@ async function start() {
           state.mouse_pos.y >= help.y &&
           state.mouse_pos.y <= help.y + help.h
       )
-      const item = hit_close || state.hovered_help_btn ? null : pick_shop_item(state.mouse_pos.x, state.mouse_pos.y)
+      const shop_arrows = get_shop_arrow_rects()
+      state.hovered_shop_arrow = null
+      if (
+        !hit_close &&
+        shop_arrows.left &&
+        state.mouse_pos.x >= shop_arrows.left.x &&
+        state.mouse_pos.x <= shop_arrows.left.x + shop_arrows.left.w &&
+        state.mouse_pos.y >= shop_arrows.left.y &&
+        state.mouse_pos.y <= shop_arrows.left.y + shop_arrows.left.h
+      ) {
+        state.hovered_shop_arrow = "left"
+      } else if (
+        !hit_close &&
+        shop_arrows.right &&
+        state.mouse_pos.x >= shop_arrows.right.x &&
+        state.mouse_pos.x <= shop_arrows.right.x + shop_arrows.right.w &&
+        state.mouse_pos.y >= shop_arrows.right.y &&
+        state.mouse_pos.y <= shop_arrows.right.y + shop_arrows.right.h
+      ) {
+        state.hovered_shop_arrow = "right"
+      }
+      const item =
+        hit_close || state.hovered_help_btn || state.hovered_shop_arrow
+          ? null
+          : pick_shop_item(state.mouse_pos.x, state.mouse_pos.y)
       state.hovered_shop_id = item ? item.id : null
       update_cursor()
       request_render()
@@ -1004,13 +1389,13 @@ async function start() {
       if (state.hover_tile) state.hover_tile = null
       state.hovering_spawn_sign = false
       state.hovered_slot_id = null
-      state.hotbar_hover = false
+      state.toolbar_hover = false
       update_cursor()
       request_render()
       return
     }
-    const hovered_slot = pick_hotbar_slot(state.mouse_pos.x, state.mouse_pos.y)
-    state.hotbar_hover = Boolean(hovered_slot)
+    const hovered_slot = pick_toolbar_slot(state.mouse_pos.x, state.mouse_pos.y)
+    state.toolbar_hover = Boolean(hovered_slot)
     state.hovered_slot_id = hovered_slot
     if (hovered_slot) {
       if (state.hover_tile) state.hover_tile = null
@@ -1031,16 +1416,29 @@ async function start() {
   })
 
   window.addEventListener("mouseup", (e) => {
+    clear_shop_hold()
     if (state.editing_sign_key) return
     clear_hold_timer()
-    if (down_on_hotbar) {
-      down_on_hotbar = false
+    if (drag_harvesting) {
+      drag_harvesting = false
+      update_cursor()
+      return
+    }
+    if (drag_planting) {
+      drag_planting = false
+      update_cursor()
+      return
+    }
+    if (down_on_toolbar) {
+      down_on_toolbar = false
       return
     }
     if (!is_down) return
     is_down = false
 
     if (moved) {
+      state.is_panning = false
+      state.mouse_pos = get_mouse_canvas_pos(e)
       canvas.classList.remove("dragging")
       grid_hidden_after_pan = true
       release_x = e.clientX
@@ -1062,6 +1460,23 @@ async function start() {
       if (e.button === 0) take_screenshot()
       return
     }
+    if (state.selected_slot === "move") {
+      if (e.button === 0) {
+        const mpos = get_mouse_canvas_pos(e)
+        state.mouse_pos = mpos
+        use_move_box(mpos, pick_tile(mpos.x, mpos.y))
+      }
+      return
+    }
+    if (state.selected_slot === "fish") {
+      if (e.button === 0) {
+        const fpos = get_mouse_canvas_pos(e)
+        state.mouse_pos = fpos
+        toggle_fishing_cast(fpos.x, fpos.y)
+        request_render()
+      }
+      return
+    }
 
     const pos = get_mouse_canvas_pos(e)
     state.mouse_pos = pos
@@ -1076,6 +1491,8 @@ async function start() {
     if (hit.block_type === "hole") {
       state.hole_open = true
       state.hole_shop_alpha = 0
+      state.shop_page = 0
+      state.hovered_shop_arrow = null
       set_hole_line("greetings", "get your seed here")
       state.hover_tile = null
       state.hovered_hole_key = null

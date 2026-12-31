@@ -25,6 +25,8 @@ export const world_radius = 968
 export const pixel_size_input = document.getElementById("pixel_size")
 export const pixel_size_label = document.getElementById("pixel_size_label")
 export const copy_perf_btn = document.getElementById("copy_perf_btn")
+export const save_btn = document.getElementById("save_btn")
+export const reset_save_btn = document.getElementById("reset_save_btn")
 export const sign_modal = document.getElementById("sign_modal")
 export const sign_input = document.getElementById("sign_input")
 export const sign_save_btn = document.getElementById("sign_save_btn")
@@ -45,10 +47,14 @@ world_ctx.imageSmoothingEnabled = false
 export const state = {
   cam_x: 0,
   cam_y: 0,
+  is_panning: false,
   tile_img: null,
   dirt_img: null,
   sand_img: null,
   stone_img: null,
+  ore_img: null,
+  wood_img: null,
+  golden_wood_img: null,
   rock_img: null,
   sign_img: null,
   hole_img: null,
@@ -56,8 +62,24 @@ export const state = {
   dig_img: null,
   till_img: null,
   camera_img: null,
+  move_img: null,
+  moving_plant: null,
+  fish_img: null,
+  rod_img: null,
+  bobber_img: null,
+  hook_img: null,
+  fishing_nodes: [],
+  fishing_cast: {
+    active: false,
+    x: 0,
+    y: 0,
+    in_water: false,
+    bob_phase: 0,
+    splashes: [],
+  },
   grasstop_img: null,
   sprout_img: null,
+  tulip_flower_img: null,
   clover_imgs: [],
   plant_imgs: {},
   fishcoin_img: null,
@@ -67,10 +89,11 @@ export const state = {
   nope_img: null,
   book_ui_img: null,
   pagearrow_img: null,
+  tooltip_imgs: { luck: null, mythic: null, water: null, arrow: null, boost: null },
   decor_grass_imgs: [],
   flash_alpha: 0,
-  hotbar_hover: false,
-  hotbar_alpha: 0.5,
+  toolbar_hover: false,
+  toolbar_alpha: 0.5,
   hovered_slot_id: null,
   hovered_coin_id: null,
   guide_open: false,
@@ -83,9 +106,13 @@ export const state = {
   spawn_hole_key: null,
   hovered_hole_key: null,
   hole_open: false,
+  has_rod: false,
   hole_dim_alpha: 0,
   hole_shop_alpha: 0,
   hovered_shop_id: null,
+  hovered_shop_arrow: null,
+  shop_page: 0,
+  discovered_plants: new Set(),
   hovered_hole_close: false,
   hovered_help_btn: false,
   hole_dialogue: {
@@ -112,9 +139,10 @@ export const state = {
   plants: new Map(),
   col_max_y: new Map(),
   tilled_voxels: new Set(),
-  inventory: { sprout: 1, grasstop: 0, dirt: 0, sand: 0, stone: 0, rock: 0, sign: 0 },
+  inventory: { clover: 1, grasstop: 0, dirt: 0, sand: 0, stone: 0, ore: 0, wood: 0, golden_wood: 0, rock: 0, sign: 0, move: 0 },
   coins: { fishcoin: 0, plantcoin: 0 },
   coin_drops: [],
+  coin_gains: {},
   coin_scales: { fishcoin: 1, plantcoin: 1 },
   hovered_plant_key: null,
   hover_tile: null,
@@ -140,6 +168,20 @@ export const reward_range = {
   fishcoin: 0.25,
   plantcoin: 0.10,
 }
+export const mythic_config = {
+  chance: 0.001,
+  reward_mult: 10,
+  boost_amt: 0.1,
+  speed_cap: 1.0,
+}
+export const clover_luck_config = {
+  min_clovers: 10,
+  sqrt_scale: 0.05,
+  speed_cap: 0.5,
+}
+export const water_boost_config = {
+  mult: 1.5,
+}
 export const plant_defs = {}
 export const clover_stage_2_ms = 12000
 export const clover_stage_3_ms = 45000
@@ -149,19 +191,34 @@ export function bump_slot(slot_id, scale = 1.35) {
   state.slot_scales[slot_id] = scale
 }
 
-export function bump_coin(coin_id, scale = 1.4) {
+export function bump_coin(coin_id, scale = 1.4, gain = 0) {
   state.coin_scales[coin_id] = scale
+  if (gain !== 0) {
+    const prev = state.coin_gains[coin_id]
+    if (prev && prev.life < prev.max_life && Math.sign(prev.amount) === Math.sign(gain)) {
+      prev.amount += gain
+      prev.life = 0
+      prev.scale = 1.4
+    } else {
+      state.coin_gains[coin_id] = { amount: gain, life: 0, max_life: 2.2, scale: 1.4 }
+    }
+  }
 }
 
-export const hotbar_slots = [
+export const toolbar_slots = [
   { id: "till", key: "1", is_block: false, name: "till" },
   { id: "dig", key: "2", is_block: false, name: "dig" },
   { id: "camera", key: "3", is_block: false, name: "camera" },
-  { id: "sprout", key: "4", is_block: true, name: "fishcoin clover seed" },
-  { id: "grasstop", key: "5", is_block: true, name: "grass top" },
-  { id: "dirt", key: "6", is_block: true, name: "soil" },
-  { id: "sand", key: "7", is_block: true, name: "sand" },
-  { id: "stone", key: "8", is_block: true, name: "stone" },
-  { id: "rock", key: "9", is_block: true, name: "rock" },
-  { id: "sign", key: "0", is_block: true, name: "sign" },
+  { id: "fish", key: null, is_block: false, name: "fish" },
+  { id: "clover", key: null, is_block: true, name: "fishcoin clover seed" },
+  { id: "grasstop", key: null, is_block: true, name: "grass top" },
+  { id: "dirt", key: null, is_block: true, name: "soil" },
+  { id: "sand", key: null, is_block: true, name: "sand" },
+  { id: "stone", key: null, is_block: true, name: "stone" },
+  { id: "ore", key: null, is_block: true, name: "fishcoin ore" },
+  { id: "wood", key: null, is_block: true, name: "wood" },
+  { id: "golden_wood", key: null, is_block: true, name: "golden wood" },
+  { id: "rock", key: null, is_block: true, name: "rock" },
+  { id: "sign", key: null, is_block: true, name: "sign" },
+  { id: "move", key: null, is_block: true, name: "moving box" },
 ]

@@ -1,22 +1,20 @@
-It's easy
-
-
-1. Till ground
-2. Plant seed
-3. Harvest coins
-4. Repeat
-
-
-
-
-
 Controls ----
 
 Drag the mouse to pan the camera.
 
 Click a tool, item, or tile on the left and click on the garden to use it.
 
+[pgbrk]
 
+It's easy to garden.
+
+1. Till ground
+2. Plant seed
+3. Harvest coins
+4. Get more seeds
+5. Repeat
+
+[pgbrk]
 
 Useful tricks ----
 
@@ -27,3 +25,54 @@ Useful tricks ----
 3. Press number keys 1-0 to quickly switch toolbar items.
 
 4. Clicks pass right through water, so you can build bridges or islands right in it!
+
+5. Hold down the mouse to rapidly buy multiple items.
+
+[pgbrk]
+
+Plants ----
+
+[img:clover] Clover
+Fast to harvest, profitable with some Luck
+
+[img:tulip] Tulip
+Plant a bunch, wait, and watch the coins roll in!
+
+[img:carrot] Carrot
+A longer wait, but pays out well enough to fund bigger seeds.
+
+[img:watermelon] Watermelon
+Keeps regrowing after harvest. Your first real passive earner.
+
+[img:pumpkin] Pumpkin
+Slow grower that sticks around and pays out all day.
+
+[img:tree] Tree
+Plant once, profit forever.
+
+[img:golden_tree] Golden Tree
+Takes four days to mature, then drops a massive daily haul.
+
+[pgbrk]
+
+The hole ----
+
+I've been trying to figure out what that big dark hole is about... where did it come from?
+
+Who is in there?
+
+[pgbrk]
+
+The grind ----
+
+Your first few clovers might feel slow and a little unlucky. Stick with it!
+
+Once you stack up enough clovers and get your first tulips and carrots rolling, the coins snowball fast. It's worth it!
+
+[pgbrk]
+
+Waiting ----
+
+Big crops take time. While you wait for your next harvest, try shaping your island, building structures, or casting a line into the water to fish!
+
+You never know what you might reel in...

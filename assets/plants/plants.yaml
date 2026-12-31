@@ -4,8 +4,22 @@ stage_split:
   2_to_3: 0.25
 
 reward_range:
-  fishcoin: 0.4
+  fishcoin: 0.40
   plantcoin: 0.25
+
+mythic:
+  chance: 0.001
+  reward_mult: 20
+  boost_amt: 0.2
+
+clover_luck:
+  min_clovers: 10
+  sqrt_scale: 0.05
+
+grow_boosts:
+  water: 1.5
+  luck: 2.0 # max +% cap
+  mythic: 2.0 # max +% cap
 
 plants:
   clover:
@@ -13,64 +27,60 @@ plants:
     seed_name: fishcoin clover seed
     cost_pc: 10
     reward_fc: 10
-    reward_pc: 12
+    reward_pc: 10
     grow_seconds: 8
+    multi_harvest: false
+
+  tulip:
+    name: fishcoin tulip
+    seed_name: fishcoin tulip seed
+    cost_pc: 25
+    reward_fc: 40
+    reward_pc: 45
+    grow_seconds: 90
     multi_harvest: false
 
   carrot:
     name: fishcoin carrot
     seed_name: fishcoin carrot seed
     cost_pc: 60
-    reward_fc: 200
-    reward_pc: 110
-    grow_seconds: 900
-    multi_harvest: false
-
-  tulip:
-    name: fishcoin tulip
-    seed_name: fishcoin tulip seed
-    cost_pc: 50
-    reward_fc: 100
-    reward_pc: 85
-    grow_seconds: 600
+    reward_fc: 180
+    reward_pc: 130
+    grow_seconds: 360
     multi_harvest: false
 
   watermelon:
     name: fishcoin watermelon
     seed_name: fishcoin watermelon seed
-    cost_pc: 250
-    reward_fc: 1000
-    reward_pc: 375
-    grow_seconds: 1800
+    cost_pc: 300
+    reward_fc: 900
+    reward_pc: 340
+    grow_seconds: 2400
     multi_harvest: true
-    regrow_stage: 2
 
   pumpkin:
     name: fishcoin pumpkin
     seed_name: fishcoin pumpkin seed
-    cost_pc: 1000
-    reward_fc: 10000
-    reward_pc: 1350
-    grow_seconds: 7200
+    cost_pc: 2500
+    reward_fc: 14000
+    reward_pc: 1900
+    grow_seconds: 14400
     multi_harvest: true
-    regrow_stage: 2
 
   tree:
     name: fishcoin tree
     seed_name: fishcoin tree seed
-    cost_pc: 20000
+    cost_pc: 30000
     reward_fc: 200000
     reward_pc: 25000
     grow_seconds: 43200
     multi_harvest: true
-    regrow_stage: 2
 
   golden_tree:
     name: golden fishcoin tree
     seed_name: golden fishcoin tree seed
-    cost_pc: 1000000
-    reward_fc: 10000000
-    reward_pc: 1200000
-    grow_seconds: 86400
+    cost_pc: 1500000
+    reward_fc: 18000000
+    reward_pc: 1800000
+    grow_seconds: 345600
     multi_harvest: true
-    regrow_stage: 2
