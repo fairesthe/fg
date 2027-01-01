@@ -31,8 +31,8 @@ plants:
     name: fishcoin clover
     seed_name: fishcoin clover seed
     cost_pc: 10
-    reward_fc: 12
-    reward_pc: 10
+    reward_fc: 15
+    reward_pc: 12
     grow_seconds: 8
     multi_harvest: false
 
@@ -40,7 +40,7 @@ plants:
     name: fishcoin tulip
     seed_name: fishcoin tulip seed
     cost_pc: 25
-    reward_fc: 40
+    reward_fc: 100
     reward_pc: 45
     grow_seconds: 90
     multi_harvest: false
@@ -49,7 +49,7 @@ plants:
     name: fishcoin carrot
     seed_name: fishcoin carrot seed
     cost_pc: 60
-    reward_fc: 180
+    reward_fc: 300
     reward_pc: 130
     grow_seconds: 360
     multi_harvest: false
@@ -58,7 +58,7 @@ plants:
     name: fishcoin watermelon
     seed_name: fishcoin watermelon seed
     cost_pc: 300
-    reward_fc: 900
+    reward_fc: 1000
     reward_pc: 340
     grow_seconds: 2400
     multi_harvest: true

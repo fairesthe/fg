@@ -1,6 +1,6 @@
 # fishcoin garden
 
-version: alpha 4
+version: alpha 5
 
 a little isometric garden game i built
 
