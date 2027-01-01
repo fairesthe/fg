@@ -1185,7 +1185,7 @@ async function start() {
     const plant = state.plants.get(pkey)
     if (!plant) return
     const [pc, pr, py] = pkey.split(",").map(Number)
-    dig_block_at({ col: pc, row: pr, y: py, block_type: plant.type, is_water: false })
+    harvest_plant_at(pc, pr, py, false)
   })
 
   const dig_block_at = (hit) => {
