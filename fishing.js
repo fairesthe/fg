@@ -1,40 +1,51 @@
-import { ctx, half_tile_h, half_tile_w, height_levels, sprite_pad_x, sprite_pad_y, state, step_px, water_level } from "./config.js"
-import { get_base_level, get_visible_bounds, is_solid, pick_tile, tile_to_screen } from "./world.js"
+import { bump_slot, ctx, fishing_loot, fishing_streak, fishing_timing, half_tile_h, half_tile_w, height_levels, sprite_pad_x, sprite_pad_y, state, step_px, view_h, view_w, water_level } from "./config.js"
+import { draw_pixel_text, get_mythic_rainbow } from "./ui.js"
+import { get_base_level, get_clover_luck_bonus, get_visible_bounds, is_solid, tile_to_screen } from "./world.js"
 
-let mirrored_rod_canvas = null
+const mirrored_rod_cache = new WeakMap()
 let last_flipped = null
 let last_tip_x = 0
+let last_rod_right_x = 0
 
 const CAST_LINE_LEN = 92
 const IDLE_LINE_LEN = 14
+const SEG_COUNT = 14
 let cur_line_len = IDLE_LINE_LEN
 
-const BLOCK_WAKE_COLORS = {
-  grass: ["#5e9143", "#4c7a36", "#73a852"],
-  dirt: ["#6e4631", "#573524", "#82563d"],
-  sand: ["#d9c27a", "#c7ad63", "#e3d192"],
-  stone: ["#7c7c7c", "#666666", "#949494"],
-  ore: ["#7c7c7c", "#f5d442", "#949494"],
-  wood: ["#9c6e3b", "#7a5228", "#b88750"],
-  golden_wood: ["#d9a738", "#f5d442", "#b88620"],
-  rock: ["#8a8a8a", "#6e6e6e", "#a0a0a0"],
-}
-
-function get_mirrored_rod() {
-  if (!state.rod_img) return null
-  if (mirrored_rod_canvas) return mirrored_rod_canvas
+// sprites --------------------
+function get_mirrored_rod(img) {
+  if (!img) return null
+  const cached = mirrored_rod_cache.get(img)
+  if (cached) return cached
   const off = document.createElement("canvas")
-  off.width = state.rod_img.width
-  off.height = state.rod_img.height
+  off.width = img.width
+  off.height = img.height
   const octx = off.getContext("2d")
   octx.imageSmoothingEnabled = false
   octx.translate(off.width, 0)
   octx.scale(-1, 1)
-  octx.drawImage(state.rod_img, 0, 0)
-  mirrored_rod_canvas = off
+  octx.drawImage(img, 0, 0)
+  mirrored_rod_cache.set(img, off)
   return off
 }
 
+function get_loot_icon(entry) {
+  if (!entry) return null
+  if (entry.type === "fishcoin") return state.fishcoin_img
+  if (entry.type === "plantcoin") return state.plantcoin_img
+  if (entry.type === "item" && entry.id) {
+    if (entry.id === "wood") return state.wood_img
+    if (entry.id === "golden_wood") return state.golden_wood_img
+    if (entry.id === "move") return state.move_img
+    if (entry.id === "sign") return state.sign_img
+    if (entry.id === "lilypad") return state.lilypad_img
+    if (state.fish_item_imgs[entry.id]) return state.fish_item_imgs[entry.id]
+    if (state.plant_imgs[entry.id]) return state.plant_imgs[entry.id].seed
+  }
+  return null
+}
+
+// water helpers --------------------
 function point_in_diamond(px, py, cx, top_y) {
   const cy = top_y + half_tile_h
   return Math.abs(px - cx) / half_tile_w + Math.abs(py - cy) / half_tile_h <= 1
@@ -65,64 +76,318 @@ function spawn_water_splash(x, y, count = 16, gentle = false) {
   const colors = ["#ffffff", "#cfeaff", "#7fc4f5", "#4fa0e0"]
   for (let i = 0; i < count; i++) {
     const angle = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7
-    const speed = gentle ? 10 + Math.random() * 20 : 22 + Math.random() * 44
+    const speed = gentle ? 10 + Math.random() * 18 : 20 + Math.random() * 36
     state.fishing_cast.splashes.push({
       x: x + (Math.random() - 0.5) * 6,
       y: y + (Math.random() - 0.5) * 3,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
-      size: gentle ? 1 : Math.random() < 0.35 ? 2 : 1,
+      size: gentle ? (Math.random() < 0.4 ? 2 : 1) : Math.random() < 0.45 ? 3 : 2,
       color: colors[Math.floor(Math.random() * colors.length)],
       life: 0,
-      max_life: gentle ? 0.25 + Math.random() * 0.2 : 0.45 + Math.random() * 0.35,
+      max_life: gentle ? 0.5 + Math.random() * 0.35 : 0.75 + Math.random() * 0.45,
     })
   }
 }
 
-function spawn_land_wake(x, y, block_type) {
-  const colors = BLOCK_WAKE_COLORS[block_type] || BLOCK_WAKE_COLORS.dirt
-  for (let i = 0; i < 2; i++) {
-    const angle = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7
-    const speed = 8 + Math.random() * 18
-    state.fishing_cast.splashes.push({
-      x: x + (Math.random() - 0.5) * 4,
-      y: y + (Math.random() - 0.5) * 2,
-      vx: Math.cos(angle) * speed,
-      vy: Math.sin(angle) * speed,
-      size: 1,
-      color: colors[Math.floor(Math.random() * colors.length)],
-      life: 0,
-      max_life: 0.28 + Math.random() * 0.2,
-    })
+function update_and_draw_splashes(dt) {
+  const splashes = state.fishing_cast.splashes
+  if (splashes.length === 0) return false
+  for (let i = splashes.length - 1; i >= 0; i--) {
+    const p = splashes[i]
+    p.life += dt
+    if (p.life >= p.max_life) {
+      splashes.splice(i, 1)
+      continue
+    }
+    p.x += p.vx * dt
+    p.y += p.vy * dt
+    p.vy += 95 * dt
+    const alpha = Math.max(0, 1 - p.life / p.max_life)
+    ctx.save()
+    ctx.globalAlpha = alpha
+    ctx.fillStyle = p.color
+    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
+    ctx.restore()
+  }
+  return splashes.length > 0
+}
+
+// loot --------------------
+function pick_fishing_loot() {
+  if (fishing_loot.length === 0) return { type: "fishcoin", min: 10, max: 25 }
+  const golden = state.has_golden_rod
+  let total = 0
+  for (const entry of fishing_loot) {
+    total += entry.weight * (golden && entry.rare ? 2.5 : 1)
+  }
+  let r = Math.random() * total
+  for (const entry of fishing_loot) {
+    r -= entry.weight * (golden && entry.rare ? 2.5 : 1)
+    if (r <= 0) return entry
+  }
+  return fishing_loot[0]
+}
+
+function push_fishing_drop(sx, sy, type, value, is_item, target_x, target_y) {
+  const angle = Math.random() * Math.PI * 2
+  const speed = 18 + Math.random() * 22
+  state.coin_drops.push({
+    type,
+    value,
+    is_item,
+    x: sx,
+    y: sy,
+    vx: Math.cos(angle) * speed,
+    vy: -38 - Math.random() * 22,
+    age: 0,
+    delay: 0.25 + Math.random() * 0.2,
+    target_x,
+    target_y,
+  })
+}
+
+function award_fishing_catch(sx, sy, catch_data) {
+  const entry = catch_data ? catch_data.entry : pick_fishing_loot()
+  const base_amount = catch_data ? catch_data.amount : entry.min + Math.floor(Math.random() * Math.max(1, entry.max - entry.min + 1))
+  const is_coin = entry.type === "fishcoin" || entry.type === "plantcoin"
+  const streak_mult = is_coin ? 1 + Math.min(state.fishing_cast.streak || 0, fishing_streak.max_stacks) * fishing_streak.bonus_per_catch : 1
+  const amount = Math.round(base_amount * streak_mult)
+
+  if (is_coin) {
+    const visual_count = Math.min(4, Math.max(1, Math.round(Math.log10(amount + 1) * 2)))
+    const base_val = Math.floor(amount / visual_count)
+    const remainder = amount - base_val * visual_count
+    const target_y = entry.type === "fishcoin" ? 12 : 33
+    for (let i = 0; i < visual_count; i++) {
+      const val = i === visual_count - 1 ? base_val + remainder : base_val
+      push_fishing_drop(sx, sy, entry.type, val, false, view_w - 12, target_y)
+    }
+  } else if (entry.type === "item" && entry.id) {
+    const target_y = Math.round(view_h / 2)
+    for (let i = 0; i < amount; i++) {
+      push_fishing_drop(sx, sy, entry.id, 1, true, 16, target_y)
+    }
+    bump_slot(entry.id)
   }
 }
 
-export function toggle_fishing_cast(mx, my) {
-  const cast = state.fishing_cast
-  if (cast.active && !cast.reeling_in) {
-    // start smoothly reeling the line back in instead of snapping
-    cast.reeling_in = true
-    cast.dropping = false
-    cast.in_water = false
+// streak --------------------
+function lose_streak(cast, fallback_y) {
+  if ((cast.streak || 0) >= 1) {
+    cast.lost_streak = {
+      label: `${cast.streak}x`,
+      x: last_rod_right_x + 4,
+      y: (state.mouse_pos ? state.mouse_pos.y : fallback_y) + 2,
+      vx: 14,
+      vy: -24,
+      angle: 0,
+      vangle: 1.6,
+      life: 0,
+      max_life: 1.0,
+    }
+  }
+  cast.streak = 0
+  cast.streak_scale = 1
+}
+
+function draw_streak(cast, rod_x, rod_img_w, tip_y, step_dt) {
+  if ((cast.streak || 0) >= 1) {
+    const s = cast.streak_scale || 1
+    cast.streak_scale = s > 1.005 ? 1 + (s - 1) * Math.max(0, 1 - step_dt * 8) : 1
+    const sx = rod_x + rod_img_w + 4
+    const bob = Math.round(Math.sin(performance.now() * 0.009) * 1)
+    const sy = tip_y + 2 + bob
+    const label = `${cast.streak}x`
+    const col =
+      cast.streak >= 20
+        ? get_mythic_rainbow()
+        : cast.streak >= 10
+          ? "#ffe066"
+          : cast.streak >= 5
+            ? "#8ee06b"
+            : "#ffffff"
+    ctx.save()
+    ctx.translate(Math.round(sx), Math.round(sy + 4))
+    ctx.scale(cast.streak_scale, cast.streak_scale)
+    draw_pixel_text(label, 1, 1, 16, "#000000", "left", "middle")
+    draw_pixel_text(label, 0, 0, 16, col, "left", "middle")
+    ctx.restore()
+  }
+
+  if (!cast.lost_streak) return
+  const ls = cast.lost_streak
+  ls.life += step_dt
+  if (ls.life >= ls.max_life) {
+    cast.lost_streak = null
     return
   }
-  if (cast.reeling_in) return
-  // cast drops downward slowly from the tip before splashing into the target surface
-  const drop_dist = CAST_LINE_LEN * 0.85
-  const target_x = mx
-  const target_y = my + drop_dist
-  cast.active = true
-  cast.reeling_in = false
-  cast.dropping = true
-  cast.world_x = target_x + state.cam_x
-  cast.world_y = target_y + state.cam_y
-  cast.drop_world_y = my + 4 + state.cam_y
-  cast.drop_vy = 10
-  cast.line_len = CAST_LINE_LEN
-  cast.bob_phase = 0
-  cast.in_water = false
+  ls.x += ls.vx * step_dt
+  ls.y += ls.vy * step_dt
+  ls.vy += 120 * step_dt
+  ls.angle += ls.vangle * step_dt
+  if (!ls.sprite) {
+    const tmp = document.createElement("canvas")
+    tmp.width = 48
+    tmp.height = 16
+    const tctx = tmp.getContext("2d")
+    tctx.imageSmoothingEnabled = false
+    tctx.font = '16px "BetterPixels", monospace'
+    tctx.textBaseline = "middle"
+    tctx.textAlign = "center"
+    tctx.fillStyle = "#e06b6b"
+    tctx.fillText(ls.label, 24, 8)
+    ls.sprite = tctx.getImageData(0, 0, 48, 16)
+  }
+  const cos = Math.cos(ls.angle)
+  const sin = Math.sin(ls.angle)
+  const data = ls.sprite.data
+  const cx = Math.round(ls.x + 8)
+  const cy = Math.round(ls.y)
+  ctx.save()
+  ctx.globalAlpha = Math.max(0, 1 - ls.life / ls.max_life)
+  ctx.fillStyle = "#e06b6b"
+  for (let py = 0; py < 16; py++) {
+    for (let px = 0; px < 48; px++) {
+      if (data[(py * 48 + px) * 4 + 3] < 128) continue
+      const rx = px - 24
+      const ry = py - 8
+      ctx.fillRect(Math.round(cx + rx * cos - ry * sin), Math.round(cy + rx * sin + ry * cos), 1, 1)
+    }
+  }
+  ctx.restore()
 }
 
+// fish ai --------------------
+function reset_fish_wait(cast) {
+  const { luck_bonus } = get_clover_luck_bonus()
+  const base_min = state.has_golden_rod ? fishing_timing.golden_wait_min : fishing_timing.wait_min
+  const base_max = state.has_golden_rod ? fishing_timing.golden_wait_max : fishing_timing.wait_max
+  const speed = 1 + Math.min(0.5, luck_bonus * 0.25)
+  cast.fish_state = "waiting"
+  cast.fish_timer = (base_min + Math.random() * (base_max - base_min)) / speed
+  cast.spook_score = 0
+}
+
+function spook_fish(cast, bob_x, bob_y) {
+  const fx = cast.fish_x - state.cam_x
+  const fy = cast.fish_y - state.cam_y
+  const dx = fx - bob_x
+  const dy = fy - bob_y
+  const dist = Math.hypot(dx, dy) || 1
+  cast.fish_vx = (dx / dist) * 58
+  cast.fish_vy = (dy / dist) * 58
+  cast.fish_state = "spooked"
+  cast.fish_timer = 0.75
+  cast.spook_score = 0
+  spawn_water_splash(fx, fy, 5, true)
+}
+
+function update_fish_ai(cast, step_dt, bob_x, bob_y) {
+  if (cast.last_mx !== null && state.mouse_pos) {
+    const mdist = Math.hypot(state.mouse_pos.x - cast.last_mx, state.mouse_pos.y - cast.last_my)
+    cast.spook_score = Math.max(0, cast.spook_score - step_dt * 8) + mdist * 1.1
+  }
+  if (state.mouse_pos) {
+    cast.last_mx = state.mouse_pos.x
+    cast.last_my = state.mouse_pos.y
+  }
+
+  let ox = 0
+  let oy = 0
+  if (cast.nibble_timer > 0) {
+    cast.nibble_timer = Math.max(0, cast.nibble_timer - step_dt)
+    oy += Math.sin(cast.nibble_timer * 14) * 2.0
+  }
+
+  if (cast.fish_state === "idle") {
+    reset_fish_wait(cast)
+  } else if (cast.fish_state === "waiting") {
+    cast.fish_timer -= step_dt
+    if (cast.fish_timer <= 0) {
+      const ang = Math.random() * Math.PI * 2
+      const dist = 28 + Math.random() * 14
+      cast.fish_dir_x = Math.cos(ang)
+      cast.fish_dir_y = Math.sin(ang) * 0.6
+      cast.fish_x = cast.world_x + cast.fish_dir_x * dist
+      cast.fish_y = cast.world_y + cast.fish_dir_y * dist
+      cast.fish_state = "approaching"
+      cast.fish_age = 0
+      cast.nibbles_left = Math.random() < 0.55 ? (Math.random() < 0.4 ? 2 : 1) : 0
+      cast.spook_score = 0
+    }
+  } else if (cast.fish_state === "approaching") {
+    cast.fish_age = (cast.fish_age || 0) + step_dt
+    if (cast.spook_score > 7) {
+      spook_fish(cast, bob_x, bob_y)
+    } else {
+      const fdx = cast.world_x - cast.fish_x
+      const fdy = cast.world_y - cast.fish_y
+      const fdist = Math.hypot(fdx, fdy) || 0.0001
+      cast.fish_x += (fdx / fdist) * 16 * step_dt
+      cast.fish_y += (fdy / fdist) * 16 * step_dt
+      if (fdist < 5) {
+        if (cast.nibbles_left > 0) {
+          cast.nibbles_left--
+          cast.nibble_timer = 0.45
+          spawn_water_splash(bob_x, bob_y, 5, true)
+          if (Math.random() < 0.2) {
+            spook_fish(cast, bob_x, bob_y)
+          } else {
+            cast.fish_state = "retreat"
+            cast.fish_timer = 0.75
+          }
+        } else {
+          cast.fish_state = "bite"
+          cast.fish_timer = 2.2
+          spawn_water_splash(bob_x, bob_y, 12, false)
+        }
+      }
+    }
+  } else if (cast.fish_state === "retreat") {
+    cast.fish_x += (cast.fish_dir_x || 1) * 16 * step_dt
+    cast.fish_y += (cast.fish_dir_y || 0) * 16 * step_dt
+    cast.fish_timer -= step_dt
+    if (cast.fish_timer <= 0) cast.fish_state = "approaching"
+  } else if (cast.fish_state === "bite") {
+    const bt = performance.now() * 0.001
+    ox += Math.sin(bt * 28) * 2.5
+    oy += 4 + Math.cos(bt * 22) * 2.0
+    cast.bite_splash_timer = (cast.bite_splash_timer || 0) - step_dt
+    if (cast.bite_splash_timer <= 0) {
+      spawn_water_splash(bob_x, bob_y, 3, false)
+      cast.bite_splash_timer = 0.08
+    }
+    cast.fish_timer -= step_dt
+    if (cast.fish_timer <= 0) spook_fish(cast, bob_x, bob_y)
+  } else if (cast.fish_state === "spooked") {
+    cast.fish_x += cast.fish_vx * step_dt
+    cast.fish_y += cast.fish_vy * step_dt
+    cast.fish_timer -= step_dt
+    if (cast.fish_timer <= 0) reset_fish_wait(cast)
+  }
+
+  return { ox, oy }
+}
+
+function draw_fish_shadow(cast) {
+  if (!cast.active || !cast.in_water || cast.dropping) return
+  if (cast.fish_state !== "approaching" && cast.fish_state !== "retreat" && cast.fish_state !== "spooked") return
+  const fade_in = Math.min(1, (cast.fish_age || 0) / 0.9)
+  const fade = cast.fish_state === "spooked" ? Math.max(0, cast.fish_timer / 0.75) : fade_in
+  const t = performance.now() * 0.009
+  const fx = Math.round(cast.fish_x - state.cam_x)
+  const fy = Math.round(cast.fish_y - state.cam_y)
+  ctx.save()
+  ctx.globalAlpha = fade * 0.55
+  ctx.fillStyle = "#081420"
+  ctx.fillRect(fx - 4 + Math.round(Math.sin(t) * 1.1), fy - 1, 8, 1)
+  ctx.fillRect(fx - 6 + Math.round(Math.sin(t + 1.4) * 1.2), fy, 12, 1)
+  ctx.fillRect(fx - 4 + Math.round(Math.sin(t + 2.8) * 1.1), fy + 1, 8, 1)
+  ctx.restore()
+}
+
+// rope --------------------
 function draw_pixel_rope_line(x0, y0, x1, y1) {
   let x = Math.round(x0)
   let y = Math.round(y0)
@@ -148,32 +413,113 @@ function draw_pixel_rope_line(x0, y0, x1, y1) {
   }
 }
 
-function update_and_draw_splashes(dt) {
-  const splashes = state.fishing_cast.splashes
-  if (splashes.length === 0) return false
-  for (let i = splashes.length - 1; i >= 0; i--) {
-    const p = splashes[i]
-    p.life += dt
-    if (p.life >= p.max_life) {
-      splashes.splice(i, 1)
-      continue
+function update_rope(nodes, tip_x, tip_y, bob_x, bob_y, seg_len, cast_active, flipped, step_dt) {
+  if (nodes.length !== SEG_COUNT) {
+    nodes.length = 0
+    for (let i = 0; i < SEG_COUNT; i++) {
+      nodes.push({ x: tip_x, y: tip_y + i * seg_len, ox: tip_x, oy: tip_y + i * seg_len })
     }
-    p.x += p.vx * dt
-    p.y += p.vy * dt
-    p.vy += 180 * dt
-    const alpha = Math.max(0, 1 - p.life / p.max_life)
-    ctx.save()
-    ctx.globalAlpha = alpha
-    ctx.fillStyle = p.color
-    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
-    ctx.restore()
+  } else if (last_flipped !== null && flipped !== last_flipped && !cast_active) {
+    const shift_x = tip_x - last_tip_x
+    for (const n of nodes) {
+      n.x += shift_x
+      n.ox += shift_x
+    }
   }
-  return splashes.length > 0
+
+  nodes[0].x = tip_x
+  nodes[0].y = tip_y
+  nodes[0].ox = tip_x
+  nodes[0].oy = tip_y
+
+  const grav = (cast_active ? 520 : 320) * step_dt * step_dt
+  const damp = 0.92
+  for (let i = 1; i < SEG_COUNT; i++) {
+    const n = nodes[i]
+    const vx = (n.x - n.ox) * damp
+    const vy = (n.y - n.oy) * damp
+    n.ox = n.x
+    n.oy = n.y
+    n.x += vx
+    n.y += vy + grav
+  }
+
+  for (let iter = 0; iter < 12; iter++) {
+    nodes[0].x = tip_x
+    nodes[0].y = tip_y
+    if (cast_active) {
+      nodes[SEG_COUNT - 1].x = bob_x
+      nodes[SEG_COUNT - 1].y = bob_y
+    }
+    for (let i = 0; i < SEG_COUNT - 1; i++) {
+      const a = nodes[i]
+      const b = nodes[i + 1]
+      const dx = b.x - a.x
+      const dy = b.y - a.y
+      const dist = Math.hypot(dx, dy) || 0.0001
+      const diff = (dist - seg_len) / dist
+      if (i === 0) {
+        b.x -= dx * diff
+        b.y -= dy * diff
+      } else if (cast_active && i === SEG_COUNT - 2) {
+        a.x += dx * diff
+        a.y += dy * diff
+      } else {
+        a.x += dx * diff * 0.5
+        a.y += dy * diff * 0.5
+        b.x -= dx * diff * 0.5
+        b.y -= dy * diff * 0.5
+      }
+    }
+  }
+}
+
+// api --------------------
+export function toggle_fishing_cast(mx, my) {
+  const cast = state.fishing_cast
+  if (cast.active && !cast.reeling_in) {
+    if (cast.fish_state === "bite") {
+      const bx = cast.world_x - state.cam_x
+      const by = cast.world_y - state.cam_y
+      spawn_water_splash(bx, by, 20, false)
+      cast.streak = (cast.streak || 0) + 1
+      cast.streak_scale = 1.45
+      const entry = pick_fishing_loot()
+      const amount = entry.min + Math.floor(Math.random() * Math.max(1, entry.max - entry.min + 1))
+      cast.caught_loot = { entry, amount }
+    } else if (cast.fish_state === "approaching" || cast.fish_state === "retreat") {
+      spook_fish(cast, cast.world_x - state.cam_x, cast.world_y - state.cam_y)
+      cast.caught_loot = null
+    } else {
+      lose_streak(cast, cast.world_y - state.cam_y)
+      cast.caught_loot = null
+    }
+    cast.fish_state = "idle"
+    cast.reeling_in = true
+    cast.dropping = false
+    cast.in_water = false
+    return
+  }
+  if (cast.reeling_in) return
+  const drop_dist = CAST_LINE_LEN * 0.85
+  cast.active = true
+  cast.reeling_in = false
+  cast.dropping = true
+  cast.world_x = mx + state.cam_x
+  cast.world_y = my + drop_dist + state.cam_y
+  cast.drop_world_y = my + 4 + state.cam_y
+  cast.drop_vy = 10
+  cast.line_len = CAST_LINE_LEN
+  cast.bob_phase = 0
+  cast.in_water = false
+  cast.fish_state = "idle"
+  cast.spook_score = 0
+  cast.last_mx = mx
+  cast.last_my = my
 }
 
 export function update_and_draw_fishing(dt) {
   const cast = state.fishing_cast
-  const has_splashes = update_and_draw_splashes(dt)
   const rod_visible =
     state.selected_slot === "fish" &&
     state.mouse_pos &&
@@ -185,6 +531,7 @@ export function update_and_draw_fishing(dt) {
     !state.editing_sign_key
 
   if (state.selected_slot !== "fish") {
+    if ((cast.streak || 0) >= 1) lose_streak(cast, state.mouse_pos ? state.mouse_pos.y : 0)
     cast.active = false
     cast.reeling_in = false
     cast.in_water = false
@@ -192,7 +539,7 @@ export function update_and_draw_fishing(dt) {
     cur_line_len = IDLE_LINE_LEN
     state.fishing_nodes.length = 0
     last_flipped = null
-    return has_splashes
+    return update_and_draw_splashes(dt)
   }
 
   if (!rod_visible || !state.rod_img) {
@@ -200,22 +547,17 @@ export function update_and_draw_fishing(dt) {
       state.fishing_nodes.length = 0
       last_flipped = null
     }
-    return has_splashes || cast.active
+    return update_and_draw_splashes(dt) || cast.active
   }
 
-  // mirror rod based on which side of the map the camera is on
-  // anchor the rod tip right at the mouse pointer so aiming casts feels natural
+  const base_rod = state.has_golden_rod && state.golden_rod_img ? state.golden_rod_img : state.rod_img
   const flipped = state.cam_x < 0
-  const rod_img = flipped ? get_mirrored_rod() : state.rod_img
+  const rod_img = flipped ? get_mirrored_rod(base_rod) : base_rod
   const tip_offset_x = flipped ? rod_img.width - 29 : 28
-
   const rod_x = Math.round(state.mouse_pos.x - tip_offset_x)
   const rod_y = Math.round(state.mouse_pos.y - 1)
   const tip_x = rod_x + tip_offset_x
   const tip_y = rod_y + 1
-
-  const nodes = state.fishing_nodes
-  const seg_count = 14
   const step_dt = Math.min(0.05, Math.max(0.001, dt))
 
   let bob_x = cast.world_x - state.cam_x
@@ -223,12 +565,15 @@ export function update_and_draw_fishing(dt) {
 
   if (cast.active) {
     if (cast.reeling_in) {
-      // smoothly retract line back toward the rod tip
       cur_line_len = Math.max(IDLE_LINE_LEN, cur_line_len - 135 * step_dt)
       const dx = bob_x - tip_x
       const dy = bob_y - tip_y
       const dist = Math.hypot(dx, dy) || 0.0001
       if (cur_line_len <= IDLE_LINE_LEN + 0.5 || dist <= IDLE_LINE_LEN + 2) {
+        if (cast.caught_loot) {
+          award_fishing_catch(tip_x, tip_y + 12, cast.caught_loot)
+          cast.caught_loot = null
+        }
         cast.active = false
         cast.reeling_in = false
         cur_line_len = IDLE_LINE_LEN
@@ -240,7 +585,6 @@ export function update_and_draw_fishing(dt) {
         cast.world_y = bob_y + state.cam_y
       }
     } else if (cast.dropping) {
-      // gentle drop while spooling line out
       cast.drop_vy += 135 * step_dt
       cast.drop_world_y += cast.drop_vy * step_dt
       cur_line_len = Math.min(cast.line_len, Math.max(IDLE_LINE_LEN, cast.drop_world_y - state.cam_y - tip_y + 10))
@@ -251,11 +595,9 @@ export function update_and_draw_fishing(dt) {
         bob_x = cast.world_x - state.cam_x
         bob_y = cast.world_y - state.cam_y
         cast.in_water = is_screen_point_water(bob_x, bob_y)
-        if (cast.in_water) {
-          spawn_water_splash(bob_x, bob_y)
-        } else {
-          const under = pick_tile(bob_x, bob_y)
-          if (under) spawn_land_wake(bob_x, bob_y, under.block_type)
+        if (cast.in_water) spawn_water_splash(bob_x, bob_y, 6, true)
+        else {
+          lose_streak(cast, bob_y)
           cast.reeling_in = true
         }
       } else {
@@ -263,7 +605,6 @@ export function update_and_draw_fishing(dt) {
       }
     } else {
       cur_line_len = cast.line_len
-      // only drag the bobber once the rod pulls the line completely taut
       const dx = bob_x - tip_x
       const dy = bob_y - tip_y
       const dist = Math.hypot(dx, dy)
@@ -276,13 +617,10 @@ export function update_and_draw_fishing(dt) {
         bob_x = nx
         bob_y = ny
         const now_water = is_screen_point_water(bob_x, bob_y)
-        if (now_water && !cast.in_water) {
-          spawn_water_splash(bob_x, bob_y)
-        } else if (now_water && move_dist > 0.8) {
-          spawn_water_splash(bob_x, bob_y, 2, true)
-        } else if (!now_water) {
-          const under = pick_tile(bob_x, bob_y)
-          if (under) spawn_land_wake(bob_x, bob_y, under.block_type)
+        if (now_water && !cast.in_water) spawn_water_splash(bob_x, bob_y)
+        else if (now_water && move_dist > 0.8) spawn_water_splash(bob_x, bob_y, 2, true)
+        else if (!now_water) {
+          lose_streak(cast, bob_y)
           cast.reeling_in = true
         }
         cast.in_water = now_water
@@ -290,89 +628,29 @@ export function update_and_draw_fishing(dt) {
       if (cast.in_water) {
         cast.bob_phase += step_dt * 3.2
         bob_y += Math.sin(cast.bob_phase) * 1.4
+        const off = update_fish_ai(cast, step_dt, bob_x, bob_y)
+        bob_x += off.ox
+        bob_y += off.oy
+      } else {
+        cast.fish_state = "idle"
       }
     }
   } else {
     cur_line_len = IDLE_LINE_LEN
   }
 
-  // keep line wound up short when not cast, smooth spooling during cast/reel
-  const seg_len = cur_line_len / (seg_count - 1)
-  const bobber_idx = cast.active ? seg_count - 1 : seg_count - 2
-  const hook_idx = seg_count - 1
-
-  if (nodes.length !== seg_count) {
-    nodes.length = 0
-    for (let i = 0; i < seg_count; i++) {
-      nodes.push({ x: tip_x, y: tip_y + i * seg_len, ox: tip_x, oy: tip_y + i * seg_len })
-    }
-  } else if (last_flipped !== null && flipped !== last_flipped && !cast.active) {
-    // shift existing nodes cleanly so flipping sides doesnt slam the rope
-    const shift_x = tip_x - last_tip_x
-    for (const n of nodes) {
-      n.x += shift_x
-      n.ox += shift_x
-    }
-  }
+  const nodes = state.fishing_nodes
+  const seg_len = cur_line_len / (SEG_COUNT - 1)
+  update_rope(nodes, tip_x, tip_y, bob_x, bob_y, seg_len, cast.active, flipped, step_dt)
   last_flipped = flipped
   last_tip_x = tip_x
+  last_rod_right_x = rod_x + rod_img.width
 
-  // pin node 0 to the rod tip
-  nodes[0].x = tip_x
-  nodes[0].y = tip_y
-  nodes[0].ox = tip_x
-  nodes[0].oy = tip_y
-
-  const grav = (cast.active ? 520 : 320) * step_dt * step_dt
-  const damp = 0.92
-
-  for (let i = 1; i < seg_count; i++) {
-    const n = nodes[i]
-    const vx = (n.x - n.ox) * damp
-    const vy = (n.y - n.oy) * damp
-    n.ox = n.x
-    n.oy = n.y
-    n.x += vx
-    n.y += vy + grav
-  }
-
-  // relax distance constraints so the line bends smoothly without flat corners
-  for (let iter = 0; iter < 12; iter++) {
-    nodes[0].x = tip_x
-    nodes[0].y = tip_y
-    if (cast.active) {
-      nodes[seg_count - 1].x = bob_x
-      nodes[seg_count - 1].y = bob_y
-    }
-    for (let i = 0; i < seg_count - 1; i++) {
-      const a = nodes[i]
-      const b = nodes[i + 1]
-      const dx = b.x - a.x
-      const dy = b.y - a.y
-      const dist = Math.hypot(dx, dy) || 0.0001
-      const diff = (dist - seg_len) / dist
-      if (i === 0) {
-        b.x -= dx * diff
-        b.y -= dy * diff
-      } else if (cast.active && i === seg_count - 2) {
-        a.x += dx * diff
-        a.y += dy * diff
-      } else {
-        a.x += dx * diff * 0.5
-        a.y += dy * diff * 0.5
-        b.x -= dx * diff * 0.5
-        b.y -= dy * diff * 0.5
-      }
-    }
-  }
-
-  // draw line behind bobber and hook
-  ctx.fillStyle = "#e8e8e8"
-  for (let i = 0; i < seg_count - 1; i++) {
-    draw_pixel_rope_line(nodes[i].x, nodes[i].y, nodes[i + 1].x, nodes[i + 1].y)
-  }
-
-  if (state.bobber_img) {
+  const bobber_idx = cast.active ? SEG_COUNT - 1 : SEG_COUNT - 2
+  const hook_idx = SEG_COUNT - 1
+  const bobber_in_water = cast.active && cast.in_water && !cast.dropping
+  const draw_bobber = () => {
+    if (!state.bobber_img) return
     const b = nodes[bobber_idx]
     ctx.drawImage(
       state.bobber_img,
@@ -380,16 +658,49 @@ export function update_and_draw_fishing(dt) {
       Math.round(b.y - state.bobber_img.height / 2)
     )
   }
-  // hide hook when bobber is sitting in water
-  if (state.hook_img && !(cast.active && cast.in_water && !cast.dropping)) {
+
+  draw_fish_shadow(cast)
+  if (bobber_in_water && cast.fish_state !== "bite") draw_bobber()
+
+  ctx.fillStyle = "#e8e8e8"
+  if (cast.active) {
+    const mid = nodes[Math.floor(SEG_COUNT / 2)]
+    const p0 = nodes[0]
+    const raw_p2 = nodes[SEG_COUNT - 1]
+    const bobber_top_offset = bobber_in_water && state.bobber_img ? Math.floor(state.bobber_img.height / 2) : 0
+    const p2 = { x: Math.round(raw_p2.x), y: Math.round(raw_p2.y) - bobber_top_offset }
+    const ctrl_x = mid.x
+    const ctrl_y = mid.y * 1.15 - (p0.y + p2.y) * 0.075
+    const steps = 28
+    let prev_x = p0.x
+    let prev_y = p0.y
+    for (let s = 1; s <= steps; s++) {
+      const t = s / steps
+      const inv = 1 - t
+      const cx = inv * inv * p0.x + 2 * inv * t * ctrl_x + t * t * p2.x
+      const cy = inv * inv * p0.y + 2 * inv * t * ctrl_y + t * t * p2.y
+      draw_pixel_rope_line(prev_x, prev_y, cx, cy)
+      prev_x = cx
+      prev_y = cy
+    }
+  } else {
+    for (let i = 0; i < SEG_COUNT - 1; i++) {
+      draw_pixel_rope_line(nodes[i].x, nodes[i].y, nodes[i + 1].x, nodes[i + 1].y)
+    }
+  }
+
+  if (!bobber_in_water) draw_bobber()
+  if (state.hook_img && !bobber_in_water) {
     const h = nodes[hook_idx]
-    ctx.drawImage(
-      state.hook_img,
-      Math.round(h.x - state.hook_img.width / 2),
-      Math.round(h.y - 1)
-    )
+    if (cast.reeling_in && cast.caught_loot) {
+      const loot_img = get_loot_icon(cast.caught_loot.entry)
+      if (loot_img) ctx.drawImage(loot_img, Math.round(h.x - 6), Math.round(h.y + 2), 12, 12)
+    }
+    ctx.drawImage(state.hook_img, Math.round(h.x - state.hook_img.width / 2), Math.round(h.y - 1))
   }
 
   ctx.drawImage(rod_img, rod_x, rod_y)
+  draw_streak(cast, rod_x, rod_img.width, tip_y, step_dt)
+  update_and_draw_splashes(dt)
   return true
 }

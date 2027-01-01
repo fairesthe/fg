@@ -28,6 +28,8 @@ Useful tricks ----
 
 5. Hold down the mouse to rapidly buy multiple items.
 
+6. Till paths in the dirt so you don't get lost in your garden!
+
 [pgbrk]
 
 Plants ----
@@ -76,3 +78,13 @@ Waiting ----
 Big crops take time. While you wait for your next harvest, try shaping your island, building structures, or casting a line into the water to fish!
 
 You never know what you might reel in...
+
+[pgbrk]
+
+Fishing ----
+
+BFish
+
+fish plant fertilize
+
+Yes

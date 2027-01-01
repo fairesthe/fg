@@ -1,6 +1,7 @@
 import {
   bump_coin,
   bump_slot,
+  promote_slot_to_toolbar,
   canvas,
   copy_perf_btn,
   save_btn,
@@ -14,6 +15,7 @@ import {
   reward_range,
   mythic_config,
   clover_luck_config,
+  fertilize_config,
   sign_input,
   sign_modal,
   sign_save_btn,
@@ -26,9 +28,10 @@ import {
   world_radius,
 } from "./config.js"
 import { spawn_break_particles, spawn_coin_drops, spawn_item_drops, spawn_rainbow_particles } from "./particles.js"
-import { clear_garden_save, load_garden, load_image, parse_hole_man_yaml, parse_plants_yaml, save_garden, set_hole_line, tint_sprite_gold } from "./data.js"
+import { clear_garden_save, load_garden, load_image, parse_hole_man_yaml, parse_loot_yaml, parse_plants_yaml, save_garden, set_hole_line, tint_sprite_gold } from "./data.js"
 import {
   get_bag_button_rect,
+  get_bag_layout,
   get_guide_arrow_rects,
   get_guide_button_rect,
   get_guide_spread_count,
@@ -180,6 +183,7 @@ function build_map() {
   state.inventory.move = 0
   state.moving_plant = null
   state.has_rod = false
+  state.has_golden_rod = false
   state.coins.fishcoin = 0
   state.coins.plantcoin = 0
   state.coin_drops = []
@@ -361,6 +365,10 @@ async function start() {
   state.dig_img = loaded_dig
   state.till_img = loaded_till
   state.camera_img = loaded_camera
+  const [loaded_loot_yaml] = await Promise.all([
+    fetch("assets/fishing/loot.yaml").then((r) => r.text()).catch(() => ""),
+  ])
+  if (loaded_loot_yaml) parse_loot_yaml(loaded_loot_yaml)
   state.move_img = await load_image("assets/items/move.png").catch(() => null)
   const [loaded_fish, loaded_rod, loaded_bobber, loaded_hook] = await Promise.all([
     load_image("assets/items/fish.png"),
@@ -369,7 +377,9 @@ async function start() {
     load_image("assets/fishing/hook.png"),
   ])
   state.fish_img = loaded_fish
+  state.golden_fish_img = tint_sprite_gold(loaded_fish, true)
   state.rod_img = loaded_rod
+  state.golden_rod_img = tint_sprite_gold(loaded_rod, true)
   state.bobber_img = loaded_bobber
   state.hook_img = loaded_hook
   state.grasstop_img = loaded_grasstop
@@ -385,14 +395,22 @@ async function start() {
   state.nope_img = loaded_nope
   state.book_ui_img = loaded_book_ui
   state.pagearrow_img = loaded_pagearrow
-  const [tt_luck, tt_mythic, tt_water, tt_arrow, tt_boost] = await Promise.all([
+  const [tt_luck, tt_mythic, tt_water, tt_fertilize, tt_arrow, tt_boost] = await Promise.all([
     load_image("assets/ui/plant_tooltip/buff_luck.png"),
     load_image("assets/ui/plant_tooltip/buff_mythic.png"),
     load_image("assets/ui/plant_tooltip/buff_water.png"),
+    load_image("assets/ui/plant_tooltip/buff_fertilize.png"),
     load_image("assets/ui/plant_tooltip/icon_arrow.png"),
     load_image("assets/ui/plant_tooltip/icon_boost.png"),
   ])
-  state.tooltip_imgs = { luck: tt_luck, mythic: tt_mythic, water: tt_water, arrow: tt_arrow, boost: tt_boost }
+  state.tooltip_imgs = { luck: tt_luck, mythic: tt_mythic, water: tt_water, fertilize: tt_fertilize, arrow: tt_arrow, boost: tt_boost }
+  state.lilypad_img = await load_image("assets/tiles/tile_lilypad.png").catch(() => null)
+  const fish_item_ids = ["codfish", "bassfish", "catfish", "clownfish"]
+  await Promise.all(
+    fish_item_ids.map(async (fid) => {
+      state.fish_item_imgs[fid] = await load_image(`assets/items/${fid}.png`).catch(() => null)
+    })
+  )
   state.decor_grass_imgs = [loaded_decor_1, loaded_decor_2]
   state.welcome_text = loaded_welcome
   state.guide_text = loaded_guide
@@ -512,6 +530,12 @@ async function start() {
       request_render()
       return
     }
+    if (e.key === "Escape" && state.bag_open) {
+      state.bag_open = false
+      state.hovered_bag_id = null
+      request_render()
+      return
+    }
     if (e.key === "Escape" && state.hole_open) {
       state.hole_open = false
       request_render()
@@ -568,15 +592,20 @@ async function start() {
     const inv_key = item.id
     if (inv_key === "fish") {
       state.has_rod = true
+    } else if (inv_key === "golden_rod") {
+      state.has_golden_rod = true
     } else {
-      state.inventory[inv_key] = (state.inventory[inv_key] || 0) + 1
+      const prev = state.inventory[inv_key] || 0
+      state.inventory[inv_key] = prev + 1
+      if (prev <= 0) promote_slot_to_toolbar(inv_key)
     }
-    bump_slot(inv_key)
+    bump_slot(inv_key === "golden_rod" ? "fish" : inv_key)
     set_hole_line("bought", "enjoy your seed!")
     request_render()
-    return inv_key !== "fish"
+    return inv_key !== "fish" && inv_key !== "golden_rod"
   }
   let down_on_toolbar = false
+  let bag_picked_toolbar = false
   let grid_hidden_after_pan = false
   let down_x = 0
   let down_y = 0
@@ -793,6 +822,56 @@ async function start() {
     const block_type = state.selected_slot
     if (!block_type || block_type === "till" || block_type === "dig" || block_type === "camera" || block_type === "fish" || block_type === "move") return
     if (state.inventory[block_type] <= 0) return
+
+    // using a caught fish on a growing plant stacks up to 6 fertilize boosts (2 min each)
+    if (state.fish_item_imgs[block_type]) {
+      const pkey = state.mouse_pos ? pick_plant(state.mouse_pos.x, state.mouse_pos.y) : null
+      const plant = pkey ? state.plants.get(pkey) : null
+      if (!plant || (plant.last_stage || 0) >= 3) return
+      const now = Date.now()
+      const active = plant.fertilized_until && now < plant.fertilized_until
+      const cur_stacks = active ? plant.fertilize_stacks || 1 : 0
+      if (cur_stacks >= fertilize_config.max_stacks) return
+      plant.fertilize_stacks = cur_stacks + 1
+      plant.fertilized_until = (active ? plant.fertilized_until : now) + fertilize_config.duration_seconds * 1000
+      const [pc, pr, py] = pkey.split(",").map(Number)
+      spawn_rainbow_particles(pc, pr, py - 1, 8, true)
+      state.inventory[block_type]--
+      bump_slot(block_type)
+      if (state.inventory[block_type] <= 0 && state.selected_slot === block_type) {
+        state.selected_slot = null
+        state.hover_tile = null
+      }
+      state.world_dirty = true
+      request_render()
+      return
+    }
+
+    // place lily pad directly onto open water surface
+    if (block_type === "lilypad") {
+      if (!state.mouse_pos) return
+      const b_hit = hit
+      const col = b_hit.col
+      const row = b_hit.row
+      const is_water_spot = get_base_level(col, row) < water_level && !is_solid(col, row, water_level)
+      if (!is_water_spot) return
+      const lkey = `${col},${row},${water_level}`
+      state.placed_voxels.set(lkey, "lilypad")
+      const col_key = `${col},${row}`
+      const prev_max = state.col_max_y.get(col_key)
+      if (prev_max === undefined || water_level > prev_max) state.col_max_y.set(col_key, water_level)
+      state.inventory.lilypad--
+      bump_slot("lilypad")
+      if (state.inventory.lilypad <= 0 && state.selected_slot === "lilypad") {
+        state.selected_slot = null
+        state.hover_tile = null
+      }
+      clear_voxel_cache()
+      state.world_dirty = true
+      refresh_hover()
+      request_render()
+      return
+    }
 
     // planting any seed from plants.yaml on top of soil
     if (is_plant_type(block_type)) {
@@ -1110,6 +1189,71 @@ async function start() {
       return
     }
     const pos = get_mouse_canvas_pos(e)
+    if (pick_bag_button(pos.x, pos.y) && !state.guide_open) {
+      down_on_toolbar = true
+      state.bag_open = !state.bag_open
+      state.hovered_bag_id = null
+      bag_picked_toolbar = false
+      if (state.bag_open) {
+        state.hover_tile = null
+        state.hovering_spawn_sign = false
+      }
+      request_render()
+      return
+    }
+
+    if (state.bag_open) {
+      const slot_id = pick_toolbar_slot(pos.x, pos.y)
+      if (slot_id) {
+        state.selected_slot = state.selected_slot === slot_id ? null : slot_id
+        bag_picked_toolbar = true
+        down_on_toolbar = true
+        request_render()
+        return
+      }
+      const layout = get_bag_layout()
+      const hit_item = layout.items.find(
+        (it) => pos.x >= it.x && pos.x <= it.x + it.w && pos.y >= it.y && pos.y <= it.y + it.h
+      )
+      if (hit_item) {
+        const visible = get_visible_toolbar_slots()
+        const selected_entry = state.selected_slot ? visible.find((s) => s.id === state.selected_slot) : null
+        let target_id = null
+        if (bag_picked_toolbar && selected_entry) {
+          target_id = selected_entry.id
+        } else if (selected_entry && selected_entry.is_block) {
+          target_id = selected_entry.id
+        } else {
+          // skip tools on quick-replace so we never accidentally swap a tool into the bag
+          const last_non_tool = [...visible].reverse().find((s) => s.is_block)
+          target_id = last_non_tool ? last_non_tool.id : visible[visible.length - 1]?.id || null
+        }
+        if (target_id) {
+          const idx_a = toolbar_slots.findIndex((s) => s.id === hit_item.id)
+          const idx_b = toolbar_slots.findIndex((s) => s.id === target_id)
+          if (idx_a !== -1 && idx_b !== -1 && idx_a !== idx_b) {
+            const tmp = toolbar_slots[idx_a]
+            toolbar_slots[idx_a] = toolbar_slots[idx_b]
+            toolbar_slots[idx_b] = tmp
+          }
+        }
+        state.selected_slot = hit_item.id
+        // quick-close when user went straight into the bag without picking a toolbar slot first
+        if (!bag_picked_toolbar) {
+          state.bag_open = false
+          state.hovered_bag_id = null
+        }
+        down_on_toolbar = true
+        request_render()
+        return
+      }
+      state.bag_open = false
+      state.hovered_bag_id = null
+      down_on_toolbar = true
+      request_render()
+      return
+    }
+
     if (pick_guide_button(pos.x, pos.y)) {
       down_on_toolbar = true
       state.guide_open = !state.guide_open
@@ -1362,6 +1506,21 @@ async function start() {
     }
     state.hovered_hole_close = false
     state.hovered_help_btn = false
+    state.hovered_bag_id = null
+    if (state.bag_open) {
+      const layout = get_bag_layout()
+      const hit_item = layout.items.find(
+        (it) =>
+          state.mouse_pos.x >= it.x &&
+          state.mouse_pos.x <= it.x + it.w &&
+          state.mouse_pos.y >= it.y &&
+          state.mouse_pos.y <= it.y + it.h
+      )
+      state.hovered_bag_id = hit_item ? hit_item.id : null
+      update_cursor()
+      request_render()
+      return
+    }
     state.bag_hover = state.guide_open ? false : pick_bag_button(state.mouse_pos.x, state.mouse_pos.y)
     state.hovered_guide_arrow = null
     if (state.guide_open) {

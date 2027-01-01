@@ -20,6 +20,11 @@ grow_boosts:
   water: 1.5
   luck: 2.0 # max +% cap
   mythic: 2.0 # max +% cap
+  fertilize: 3.0 # max +% cap
+
+fertilize:
+  max_stacks: 8
+  duration_seconds: 300
 
 plants:
   clover:

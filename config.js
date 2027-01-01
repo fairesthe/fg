@@ -55,6 +55,8 @@ export const state = {
   ore_img: null,
   wood_img: null,
   golden_wood_img: null,
+  lilypad_img: null,
+  fish_item_imgs: {},
   rock_img: null,
   sign_img: null,
   hole_img: null,
@@ -65,7 +67,9 @@ export const state = {
   move_img: null,
   moving_plant: null,
   fish_img: null,
+  golden_fish_img: null,
   rod_img: null,
+  golden_rod_img: null,
   bobber_img: null,
   hook_img: null,
   fishing_nodes: [],
@@ -76,6 +80,15 @@ export const state = {
     in_water: false,
     bob_phase: 0,
     splashes: [],
+    fish_state: "idle",
+    fish_timer: 0,
+    fish_x: 0,
+    fish_y: 0,
+    fish_vx: 0,
+    fish_vy: 0,
+    spook_score: 0,
+    last_mx: null,
+    last_my: null,
   },
   grasstop_img: null,
   sprout_img: null,
@@ -89,7 +102,7 @@ export const state = {
   nope_img: null,
   book_ui_img: null,
   pagearrow_img: null,
-  tooltip_imgs: { luck: null, mythic: null, water: null, arrow: null, boost: null },
+  tooltip_imgs: { luck: null, mythic: null, water: null, fertilize: null, arrow: null, boost: null },
   decor_grass_imgs: [],
   flash_alpha: 0,
   toolbar_hover: false,
@@ -98,7 +111,9 @@ export const state = {
   hovered_coin_id: null,
   guide_open: false,
   guide_hover: false,
+  bag_open: false,
   bag_hover: false,
+  hovered_bag_id: null,
   hovered_guide_arrow: null,
   guide_page: 0,
   guide_text: "",
@@ -107,6 +122,7 @@ export const state = {
   hovered_hole_key: null,
   hole_open: false,
   has_rod: false,
+  has_golden_rod: false,
   hole_dim_alpha: 0,
   hole_shop_alpha: 0,
   hovered_shop_id: null,
@@ -139,7 +155,7 @@ export const state = {
   plants: new Map(),
   col_max_y: new Map(),
   tilled_voxels: new Set(),
-  inventory: { clover: 1, grasstop: 0, dirt: 0, sand: 0, stone: 0, ore: 0, wood: 0, golden_wood: 0, rock: 0, sign: 0, move: 0 },
+  inventory: { clover: 1, grasstop: 0, dirt: 0, sand: 0, stone: 0, ore: 0, wood: 0, golden_wood: 0, lilypad: 0, bassfish: 0, catfish: 0, clownfish: 0, codfish: 0, rock: 0, sign: 0, move: 0 },
   coins: { fishcoin: 0, plantcoin: 0 },
   coin_drops: [],
   coin_gains: {},
@@ -182,13 +198,46 @@ export const clover_luck_config = {
 export const water_boost_config = {
   mult: 1.5,
 }
+export const fertilize_config = {
+  max_stacks: 6,
+  duration_seconds: 120,
+  speed_cap: 3.0,
+}
 export const plant_defs = {}
+export const fishing_loot = []
+export const fishing_timing = {
+  wait_min: 4.5,
+  wait_max: 11.0,
+  golden_wait_min: 2.5,
+  golden_wait_max: 6.5,
+}
+export const fishing_streak = {
+  bonus_per_catch: 0.1,
+  max_stacks: 10,
+}
 export const clover_stage_2_ms = 12000
 export const clover_stage_3_ms = 45000
 export const clover_stage_4_ms = 60000
 
 export function bump_slot(slot_id, scale = 1.35) {
   state.slot_scales[slot_id] = scale
+}
+
+export function promote_slot_to_toolbar(slot_id) {
+  const idx = toolbar_slots.findIndex((s) => s.id === slot_id)
+  if (idx === -1) return
+  const visible = toolbar_slots.filter((s) => {
+    if (s.id === "fish") return state.has_rod
+    return !s.is_block || (state.inventory[s.id] || 0) > 0
+  })
+  // only move it if it would otherwise be hidden past slot 10
+  if (visible.slice(0, 10).some((s) => s.id === slot_id)) return
+  const slot10_id = visible[9] ? visible[9].id : null
+  if (!slot10_id) return
+  const [entry] = toolbar_slots.splice(idx, 1)
+  const target_idx = toolbar_slots.findIndex((s) => s.id === slot10_id)
+  if (target_idx !== -1) toolbar_slots.splice(target_idx, 0, entry)
+  else toolbar_slots.push(entry)
 }
 
 export function bump_coin(coin_id, scale = 1.4, gain = 0) {
@@ -221,4 +270,9 @@ export const toolbar_slots = [
   { id: "rock", key: null, is_block: true, name: "rock" },
   { id: "sign", key: null, is_block: true, name: "sign" },
   { id: "move", key: null, is_block: true, name: "moving box" },
+  { id: "lilypad", key: null, is_block: true, name: "lily pad" },
+  { id: "codfish", key: null, is_block: true, name: "codfish" },
+  { id: "bassfish", key: null, is_block: true, name: "bassfish" },
+  { id: "catfish", key: null, is_block: true, name: "catfish" },
+  { id: "clownfish", key: null, is_block: true, name: "clownfish" },
 ]

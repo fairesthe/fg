@@ -15,7 +15,8 @@
   - many fish to catch
   - special seed to catch - only grows on water (water lilies)
 - water accelerates plant growth
-- cat that digs up stuff
+- cat
+- aquarium for caught fish that digs up stuff
 - wood tiles only drop from digging up fully grown `tree`s (2-4 per tree)
 - golden wood tiles from digging up fully grown `golden_tree`s
 - sound effects

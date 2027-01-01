@@ -48,6 +48,7 @@ import {
 } from "./world.js"
 import {
   draw_bag_button,
+  draw_bag_ui,
   draw_coin_counters,
   draw_guide_book,
   draw_guide_button,
@@ -346,7 +347,7 @@ export function render(skip_gui = false) {
     } else if (!state.hole_open) {
       state.hole_shop_alpha = 0
     }
-    const target_alpha = state.toolbar_hover ? 1 : 0.5
+    const target_alpha = state.toolbar_hover || state.bag_open ? 1 : 0.5
     if (Math.abs(state.toolbar_alpha - target_alpha) > 0.005) {
       state.toolbar_alpha += (target_alpha - state.toolbar_alpha) * Math.min(1, dt * 3.5)
     } else {
@@ -459,6 +460,10 @@ export function render(skip_gui = false) {
             img = state.wood_img || state.dirt_img || state.tile_img
           } else if (block_type === "golden_wood") {
             img = state.golden_wood_img || state.wood_img || state.tile_img
+          } else if (block_type === "lilypad") {
+            draw_tile(world_ctx, state.water_img || state.tile_img, col, row, y, true)
+            if (state.lilypad_img) draw_tile(world_ctx, state.lilypad_img, col, row, y, true, false, true)
+            continue
           } else if (block_type === "rock") {
             draw_tile(world_ctx, state.rock_img || state.stone_img || state.tile_img, col, row, y, false, false, true)
             continue
@@ -540,11 +545,12 @@ export function render(skip_gui = false) {
     t = performance.now()
     draw_plant_bars()
     draw_coin_drops(ctx)
-    draw_toolbar()
     draw_coin_counters()
-    draw_bag_button()
     draw_guide_book()
     draw_guide_button()
+    draw_bag_ui()
+    draw_toolbar()
+    draw_bag_button()
     if (state.editing_sign_key) {
       ctx.fillStyle = "rgba(0, 0, 0, 0.45)"
       ctx.fillRect(0, 0, view_w, view_h)
@@ -607,7 +613,7 @@ export function render(skip_gui = false) {
 
     update_perf_stats(prof, performance.now() - total_start)
 
-    const target_alpha = state.toolbar_hover ? 1 : 0.5
+    const target_alpha = state.toolbar_hover || state.bag_open ? 1 : 0.5
     const fading_toolbar = Math.abs(state.toolbar_alpha - target_alpha) > 0.005
     const bouncing_slot = Object.keys(state.slot_scales).length > 0
     const bouncing_coin = state.coin_scales.fishcoin > 1.005 || state.coin_scales.plantcoin > 1.005

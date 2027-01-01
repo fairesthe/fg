@@ -1,4 +1,4 @@
-import { plant_defs, reward_range, mythic_config, clover_luck_config, water_boost_config, stage_split, state } from "./config.js"
+import { plant_defs, fishing_loot, fishing_timing, fishing_streak, reward_range, mythic_config, clover_luck_config, water_boost_config, fertilize_config, stage_split, state } from "./config.js"
 
 // assets --------------------
 export function load_image(src) {
@@ -110,6 +110,10 @@ export function parse_plants_yaml(text) {
       if (k === "water" && !Number.isNaN(num)) water_boost_config.mult = num
       else if (k === "luck" && !Number.isNaN(num)) clover_luck_config.speed_cap = num
       else if (k === "mythic" && !Number.isNaN(num)) mythic_config.speed_cap = num
+      else if (k === "fertilize" && !Number.isNaN(num)) fertilize_config.speed_cap = num
+    } else if (section === "fertilize" && indent === 2) {
+      const num = Number(v)
+      if (!Number.isNaN(num) && k in fertilize_config) fertilize_config[k] = num
     } else if (section === "plants" && indent === 2) {
       current_id = k
       plant_defs[current_id] = { id: current_id }
@@ -118,6 +122,39 @@ export function parse_plants_yaml(text) {
       else if (v === "false") plant_defs[current_id][k] = false
       else if (v !== "" && !Number.isNaN(Number(v))) plant_defs[current_id][k] = Number(v)
       else plant_defs[current_id][k] = v
+    }
+  }
+}
+
+export function parse_loot_yaml(text) {
+  fishing_loot.length = 0
+  let section = null
+  let current = null
+  for (const raw_line of text.replace(/\r/g, "").split("\n")) {
+    const trimmed = raw_line.trim()
+    if (!trimmed || trimmed.startsWith("#")) continue
+    const indent = raw_line.search(/\S/)
+    const colon = trimmed.indexOf(":")
+    if (colon === -1) continue
+    const k = trimmed.slice(0, colon).trim()
+    const v = trimmed.slice(colon + 1).split("#")[0].trim()
+    if (indent === 0) {
+      section = k
+      current = null
+    } else if (section === "timing" && indent === 2) {
+      const num = Number(v)
+      if (!Number.isNaN(num) && k in fishing_timing) fishing_timing[k] = num
+    } else if (section === "streak" && indent === 2) {
+      const num = Number(v)
+      if (!Number.isNaN(num) && k in fishing_streak) fishing_streak[k] = num
+    } else if (section === "loot" && indent === 2) {
+      current = { id_key: k, weight: 1, min: 1, max: 1, rare: false }
+      fishing_loot.push(current)
+    } else if (section === "loot" && indent === 4 && current) {
+      if (v === "true") current[k] = true
+      else if (v === "false") current[k] = false
+      else if (v !== "" && !Number.isNaN(Number(v))) current[k] = Number(v)
+      else current[k] = v
     }
   }
 }
@@ -157,6 +194,7 @@ export function save_garden() {
       coins: { ...state.coins },
       inventory: { ...state.inventory },
       has_rod: state.has_rod,
+      has_golden_rod: state.has_golden_rod,
       discovered_plants: Array.from(state.discovered_plants),
       placed_voxels: Array.from(state.placed_voxels.entries()),
       removed_voxels: Array.from(state.removed_voxels),
@@ -185,6 +223,7 @@ export function load_garden() {
     if (data.coins) Object.assign(state.coins, data.coins)
     if (data.inventory) Object.assign(state.inventory, data.inventory)
     state.has_rod = Boolean(data.has_rod)
+    state.has_golden_rod = Boolean(data.has_golden_rod)
     state.discovered_plants = new Set(data.discovered_plants || [])
     state.placed_voxels = new Map(data.placed_voxels || [])
     state.removed_voxels = new Set(data.removed_voxels || [])

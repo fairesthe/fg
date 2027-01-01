@@ -1,0 +1,103 @@
+# wait times in seconds before a fish swims in
+timing:
+  wait_min: 4.5
+  wait_max: 11.0
+  golden_wait_min: 2.5
+  golden_wait_max: 6.5
+
+streak:
+  bonus_per_catch: 0.1
+  max_stacks: 10
+
+# fishing loot table (higher weight = more common)
+loot:
+  small_fc:
+    type: fishcoin
+    weight: 40
+    min: 10
+    max: 35
+
+  small_pc:
+    type: plantcoin
+    weight: 30
+    min: 10
+    max: 25
+
+  clover_seed:
+    type: item
+    id: clover
+    weight: 14
+    min: 1
+    max: 2
+
+  tulip_seed:
+    type: item
+    id: tulip
+    weight: 8
+    min: 1
+    max: 1
+
+  carrot_seed:
+    type: item
+    id: carrot
+    weight: 4
+    min: 1
+    max: 1
+
+  wood_drop:
+    type: item
+    id: wood
+    weight: 2
+    min: 1
+    max: 1
+
+  big_fc:
+    type: fishcoin
+    weight: 2
+    min: 150
+    max: 400
+    rare: true
+
+  golden_wood_drop:
+    type: item
+    id: golden_wood
+    weight: 1
+    min: 1
+    max: 1
+    rare: true
+
+  lilypad_drop:
+    type: item
+    id: lilypad
+    weight: 8
+    min: 1
+    max: 1
+
+  codfish_drop:
+    type: item
+    id: codfish
+    weight: 10
+    min: 1
+    max: 1
+
+  bassfish_drop:
+    type: item
+    id: bassfish
+    weight: 10
+    min: 1
+    max: 1
+
+  catfish_drop:
+    type: item
+    id: catfish
+    weight: 6
+    min: 1
+    max: 1
+
+  clownfish_drop:
+    type: item
+    id: clownfish
+    weight: 4
+    min: 1
+    max: 1
+    rare: true

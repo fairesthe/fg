@@ -27,10 +27,18 @@ const toolbar_ctx = toolbar_canvas.getContext("2d")
 toolbar_ctx.imageSmoothingEnabled = false
 
 export function get_visible_toolbar_slots() {
-  return toolbar_slots.filter((slot) => {
+  const all = toolbar_slots.filter((slot) => {
     if (slot.id === "fish") return state.has_rod
     return !slot.is_block || (state.inventory[slot.id] || 0) > 0
   })
+  if (all.length <= 10) return all
+  const top = all.slice(0, 10)
+  // keep the currently selected item visible in the last slot if picked from the bag
+  if (state.selected_slot && !top.some((s) => s.id === state.selected_slot)) {
+    const sel = all.find((s) => s.id === state.selected_slot)
+    if (sel) top[9] = sel
+  }
+  return top
 }
 
 export function get_toolbar_layout() {
@@ -89,7 +97,7 @@ export function draw_icon_with_outline(target_ctx, icon, x, y, draw_w, outline_c
 
 function get_slot_icon(slot_id) {
   if (slot_id === "dig") return state.dig_img
-  if (slot_id === "fish") return state.fish_img
+  if (slot_id === "fish") return state.has_golden_rod ? state.golden_fish_img : state.fish_img
   if (state.plant_imgs[slot_id]) return state.plant_imgs[slot_id].seed
   if (slot_id === "clover") return state.sprout_img
   if (slot_id === "grasstop") return state.grasstop_img
@@ -103,6 +111,8 @@ function get_slot_icon(slot_id) {
   if (slot_id === "rock") return state.rock_img
   if (slot_id === "sign") return state.sign_img
   if (slot_id === "move") return state.move_img
+  if (slot_id === "lilypad") return state.lilypad_img
+  if (state.fish_item_imgs[slot_id]) return state.fish_item_imgs[slot_id]
   if (slot_id === "till") return state.till_img
   if (slot_id === "camera") return state.camera_img
   return null
@@ -461,14 +471,19 @@ function draw_plant_tooltip(plant_key, anchor_x, anchor_y) {
   }
 
   const buff_imgs = []
-  if (buffs.has_water && icons.water) buff_imgs.push(get_trimmed_sprite(icons.water))
-  if (buffs.has_luck && icons.luck) buff_imgs.push(get_trimmed_sprite(icons.luck))
+  if (buffs.has_water && icons.water) buff_imgs.push({ img: get_trimmed_sprite(icons.water), frac: 1 })
+  if (buffs.has_fertilize && icons.fertilize) {
+    // slow steady flash the entire time to signal a temporary buff, with vertical fill for stacks
+    const flash_on = Math.floor(performance.now() / 650) % 2 === 0
+    if (flash_on) buff_imgs.push({ img: get_trimmed_sprite(icons.fertilize), frac: buffs.fertilize_frac ?? 1 })
+  }
+  if (buffs.has_luck && icons.luck) buff_imgs.push({ img: get_trimmed_sprite(icons.luck), frac: buffs.luck_frac ?? 1 })
   if (buffs.has_mythic && icons.mythic) {
     const hue = Math.floor(((performance.now() * 0.18) % 360) / 15) * 15
-    buff_imgs.push(get_trimmed_sprite(get_hue_shifted_sprite(icons.mythic, hue)))
+    buff_imgs.push({ img: get_trimmed_sprite(get_hue_shifted_sprite(icons.mythic, hue)), frac: buffs.mythic_frac ?? 1 })
   }
   const buff_gap = 3
-  const buff_w = buff_imgs.reduce((acc, im, idx) => acc + im.width + (idx > 0 ? buff_gap : 0), 0)
+  const buff_w = buff_imgs.reduce((acc, entry, idx) => acc + entry.img.width + (idx > 0 ? buff_gap : 0), 0)
 
   const top_w = name_w + (boost_w > 0 ? col_gap + boost_w : 0)
   const bot_w = bot_left_w + (buff_w > 0 ? col_gap + buff_w : 0)
@@ -491,7 +506,8 @@ function draw_plant_tooltip(plant_key, anchor_x, anchor_y) {
   if (show_boost) {
     let rx = tx + box_w - pad_x - boost_w
     if (boost_img) {
-      ctx.drawImage(boost_img, rx, top_y + Math.round((8 - boost_img.height) / 2))
+      const nudge_x = Math.round(Math.sin(performance.now() * 0.01) * 1.2)
+      ctx.drawImage(boost_img, rx + nudge_x, top_y + Math.round((8 - boost_img.height) / 2))
       rx += boost_img.width + 2
     }
     ctx.drawImage(boost_sprite, rx, top_y)
@@ -507,7 +523,9 @@ function draw_plant_tooltip(plant_key, anchor_x, anchor_y) {
     lx += time_sprite.width
     if (arrow_img) {
       lx += 2
-      ctx.drawImage(arrow_img, lx, bot_y + Math.round((8 - arrow_img.height) / 2))
+      if (Math.floor(performance.now() / 650) % 2 === 0) {
+        ctx.drawImage(arrow_img, lx, bot_y + Math.round((8 - arrow_img.height) / 2))
+      }
       lx += arrow_img.width + 2
     } else {
       lx += 4
@@ -522,8 +540,24 @@ function draw_plant_tooltip(plant_key, anchor_x, anchor_y) {
   if (buff_imgs.length > 0) {
     let bx_r = tx + box_w - pad_x - buff_w
     for (let i = 0; i < buff_imgs.length; i++) {
-      const im = buff_imgs[i]
-      ctx.drawImage(im, bx_r, bot_y + Math.round((8 - im.height) / 2))
+      const { img: im, frac } = buff_imgs[i]
+      const by_i = bot_y + Math.round((8 - im.height) / 2)
+      if (frac < 1) {
+        // draw elapsed top portion at 50% alpha and remaining bottom portion solid
+        const rem_h = Math.max(0, Math.round(im.height * frac))
+        const cut_h = im.height - rem_h
+        if (cut_h > 0) {
+          ctx.save()
+          ctx.globalAlpha = 0.5
+          ctx.drawImage(im, 0, 0, im.width, cut_h, bx_r, by_i, im.width, cut_h)
+          ctx.restore()
+        }
+        if (rem_h > 0) {
+          ctx.drawImage(im, 0, cut_h, im.width, rem_h, bx_r, by_i + cut_h, im.width, rem_h)
+        }
+      } else {
+        ctx.drawImage(im, bx_r, by_i)
+      }
       bx_r += im.width + buff_gap
     }
   }
@@ -541,7 +575,7 @@ export function draw_tooltips() {
     draw_tooltip_box([label], state.mouse_pos.x, state.mouse_pos.y, state.hovered_guide_arrow === "right" ? "left" : "right")
   } else if (state.guide_hover && !state.guide_open && state.mouse_pos) {
     draw_tooltip_box(["guide book"], state.mouse_pos.x, state.mouse_pos.y, "left")
-  } else if (state.bag_hover && !state.guide_open && state.mouse_pos) {
+  } else if (state.bag_hover && !state.guide_open && !state.bag_open && state.mouse_pos) {
     draw_tooltip_box(["bag"], state.mouse_pos.x, state.mouse_pos.y, "right")
   } else if (state.hovered_coin_id && state.mouse_pos) {
     draw_tooltip_box([state.hovered_coin_id], state.mouse_pos.x, state.mouse_pos.y, "left")
@@ -588,6 +622,78 @@ export function get_bag_button_rect() {
     y: view_h - h - 4,
     w,
     h,
+  }
+}
+
+export function get_bag_layout() {
+  const visible_ids = new Set(get_visible_toolbar_slots().map((s) => s.id))
+  const owned = toolbar_slots.filter((s) => {
+    if (visible_ids.has(s.id)) return false
+    if (s.id === "fish") return state.has_rod
+    return !s.is_block || (state.inventory[s.id] || 0) > 0
+  })
+  const cols = 6
+  const cell_w = 48
+  const cell_h = 44
+  const gap_x = 8
+  const gap_y = 8
+  const rows = Math.max(1, Math.ceil(owned.length / cols))
+  const count_in_row = Math.min(cols, Math.max(1, owned.length))
+  const total_w = count_in_row * cell_w + (count_in_row - 1) * gap_x
+  const total_h = rows * cell_h + (rows - 1) * gap_y
+  const start_x = Math.round((view_w - total_w) / 2)
+  const start_y = Math.max(46, Math.round((view_h - total_h) / 2))
+  const items = owned.map((slot, i) => ({
+    slot,
+    id: slot.id,
+    count: state.inventory[slot.id] || 0,
+    x: start_x + (i % cols) * (cell_w + gap_x),
+    y: start_y + Math.floor(i / cols) * (cell_h + gap_y),
+    w: cell_w,
+    h: cell_h,
+  }))
+  return { items, start_x, start_y, total_w, total_h }
+}
+
+export function draw_bag_ui() {
+  if (!state.bag_open) return
+  ctx.fillStyle = "rgba(0, 0, 0, 0.78)"
+  ctx.fillRect(0, 0, view_w, view_h)
+
+  draw_pixel_text("BAG", Math.round(view_w / 2), 18, 16, "#ffffff", "center", "top")
+
+  const layout = get_bag_layout()
+  if (layout.items.length === 0) {
+    draw_pixel_text("empty", Math.round(view_w / 2), Math.round(view_h / 2), 16, "#888888", "center", "middle")
+    return
+  }
+
+  for (const item of layout.items) {
+    const icon = get_slot_icon(item.id)
+    const hovered = state.hovered_bag_id === item.id
+    if (icon) {
+      const max_s = 24
+      const scale = Math.min(1, max_s / Math.max(icon.width, icon.height))
+      const dw = Math.round(icon.width * scale)
+      const dh = Math.round(icon.height * scale)
+      const ix = Math.round(item.x + (item.w - dw) / 2)
+      const iy = item.y + 4 + Math.round((max_s - dh) / 2)
+      draw_icon_with_outline(ctx, icon, ix, iy, dw, hovered ? "#ffffff" : "#000000", dh)
+    }
+    if (item.slot.is_block) {
+      const count_str = String(item.count)
+      const tx = item.x + Math.round(item.w / 2)
+      const ty = item.y + 32
+      draw_pixel_text(count_str, tx + 1, ty + 1, 16, "#000000", "center", "top")
+      draw_pixel_text(count_str, tx, ty, 16, hovered ? "#ffe066" : "#dddddd", "center", "top")
+    }
+  }
+
+  if (state.hovered_bag_id) {
+    const item = layout.items.find((it) => it.id === state.hovered_bag_id)
+    if (item) {
+      draw_tooltip_box([item.slot.name], item.x + Math.round(item.w / 2), item.y - 2, "above")
+    }
   }
 }
 
@@ -770,6 +876,12 @@ function get_all_shop_entries() {
       def: { id: "fish", name: "fishing rod", cost_pc: 100 },
       is_plant: false,
     })
+  } else if (!state.has_golden_rod) {
+    entries.push({
+      id: "golden_rod",
+      def: { id: "golden_rod", name: "golden rod", cost_pc: 50000 },
+      is_plant: false,
+    })
   }
   return entries
 }
@@ -910,6 +1022,14 @@ export function draw_hole_shop() {
       const outline = hovered && can_afford ? "#ffffff" : "#000000"
       ctx.globalAlpha = state.hole_shop_alpha * (can_afford ? 1 : 0.4)
       draw_icon_with_outline(ctx, state.sign_img, ix, item.y + 4, icon_size, outline)
+    } else if (item.id === "golden_rod" && state.golden_fish_img) {
+      const iw = state.golden_fish_img.width
+      const ih = state.golden_fish_img.height
+      const ix = Math.round(item.x + (item.w - iw) / 2)
+      const iy = item.y + 4 + Math.round((24 - ih) / 2)
+      const outline = hovered && can_afford ? "#ffffff" : "#000000"
+      ctx.globalAlpha = state.hole_shop_alpha * (can_afford ? 1 : 0.4)
+      draw_icon_with_outline(ctx, state.golden_fish_img, ix, iy, iw, outline, ih)
     } else if (item.id === "fish" && state.fish_img) {
       const iw = state.fish_img.width
       const ih = state.fish_img.height

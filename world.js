@@ -1,5 +1,6 @@
 import {
   clover_luck_config,
+  fertilize_config,
   clover_stage_2_ms,
   clover_stage_3_ms,
   clover_stage_4_ms,
@@ -239,6 +240,8 @@ export function get_plant_buffs(col, row, y) {
     has_water,
     has_luck: luck_speed >= 0.05,
     has_mythic: mythic_count > 0 && mythic_speed >= 0.05,
+    luck_frac: clover_luck_config.speed_cap > 0 ? Math.min(1, luck_speed / clover_luck_config.speed_cap) : 1,
+    mythic_frac: mythic_config.speed_cap > 0 ? Math.min(1, mythic_speed / mythic_config.speed_cap) : 1,
     clover_count,
     mythic_count,
     luck_bonus,
@@ -257,6 +260,16 @@ export function get_clover_info(key) {
   if (!plant) return { stage: 0, progress: 0, remaining_ms: s1_end / buffs.speed_mult, buffs }
 
   const now = Date.now()
+  const has_fertilize = Boolean(plant.fertilized_until && now < plant.fertilized_until)
+  if (has_fertilize) {
+    const stacks = Math.min(fertilize_config.max_stacks, Math.max(1, plant.fertilize_stacks || 1))
+    const frac = stacks / fertilize_config.max_stacks
+    buffs.has_fertilize = true
+    buffs.fertilize_frac = frac
+    buffs.speed_mult *= 1 + frac * fertilize_config.speed_cap
+  } else if (plant.fertilize_stacks) {
+    plant.fertilize_stacks = 0
+  }
   if (plant.growth_ms === undefined) {
     plant.growth_ms = Math.max(0, now - plant.planted_at)
     plant.last_growth_at = now
@@ -317,7 +330,7 @@ export function is_opaque(col, row, y) {
   let res = false
   if (is_solid(col, row, y)) {
     const placed = state.placed_voxels.size > 0 ? state.placed_voxels.get(`${col},${row},${y}`) : null
-    if (placed === "sign" || placed === "rock" || placed === "hole" || is_plant_type(placed)) {
+    if (placed === "sign" || placed === "rock" || placed === "hole" || placed === "lilypad" || is_plant_type(placed)) {
       res = false
     } else if (!placed && y === get_base_level(col, row) + 1 && has_natural_rock(col, row)) {
       res = false

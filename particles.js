@@ -1,6 +1,7 @@
 import {
   bump_coin,
   bump_slot,
+  promote_slot_to_toolbar,
   ctx,
   half_tile_h,
   half_tile_w,
@@ -312,7 +313,9 @@ export function update_coin_drops(dt) {
       const dist = Math.hypot(dx, dy)
       if (dist < 6) {
         if (c.is_item) {
-          state.inventory[c.type] = (state.inventory[c.type] || 0) + c.value
+          const prev = state.inventory[c.type] || 0
+          state.inventory[c.type] = prev + c.value
+          if (prev <= 0) promote_slot_to_toolbar(c.type)
           bump_slot(c.type)
         } else {
           state.coins[c.type] = (state.coins[c.type] || 0) + c.value
@@ -336,6 +339,11 @@ export function draw_coin_drops(target_ctx = ctx) {
     else if (c.type === "plantcoin") img = state.plantcoin_img
     else if (c.type === "wood") img = state.wood_img
     else if (c.type === "golden_wood") img = state.golden_wood_img
+    else if (c.type === "move") img = state.move_img
+    else if (c.type === "sign") img = state.sign_img
+    else if (c.type === "lilypad") img = state.lilypad_img
+    else if (state.fish_item_imgs[c.type]) img = state.fish_item_imgs[c.type]
+    else if (state.plant_imgs[c.type]) img = state.plant_imgs[c.type].seed
     if (!img) continue
     target_ctx.drawImage(img, Math.round(c.x - 6), Math.round(c.y - 6), 12, 12)
   }
