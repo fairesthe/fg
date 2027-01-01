@@ -17,6 +17,7 @@ export const sprite_pad_y = sprite_size - tile_h - 1
 export const noise_scale = 0.004
 export const height_levels = 8
 export const min_y = -4
+export const max_y = 20
 export const water_level = 1
 export const stone_depth = 3
 export const step_px = 13

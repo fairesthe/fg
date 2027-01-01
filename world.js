@@ -89,27 +89,20 @@ export function get_col_max_y(col, row) {
 }
 
 function is_near_water(col, row) {
-  const pos = tile_to_screen(col, row)
-  // check natural water in a larger 2-tile radius
-  for (let dr = -4; dr <= 4; dr++) {
-    for (let dc = -2; dc <= 2; dc++) {
-      const nc = col + dc
-      const nr = row + dr
-      const npos = tile_to_screen(nc, nr)
-      const dx = npos.x - pos.x
-      const dy = (npos.y - pos.y) * 2
-      if (dx * dx + dy * dy > 42 * 42) continue
-      if (get_base_level(nc, nr) < water_level) return true
-    }
-  }
-  // also check moved/placed water blocks
-  for (const [key, type] of state.placed_voxels) {
-    if (type !== "water") continue
-    const [nc, nr] = key.split(",").map(Number)
-    const npos = tile_to_screen(nc, nr)
-    const dx = npos.x - pos.x
-    const dy = (npos.y - pos.y) * 2
-    if (dx * dx + dy * dy <= 42 * 42) return true
+  const is_odd = Math.abs(row % 2) === 1
+  const dx = is_odd ? 0 : -1
+  const checks = [
+    [col + dx, row - 1],
+    [col + dx + 1, row - 1],
+    [col + dx, row + 1],
+    [col + dx + 1, row + 1],
+    [col, row - 2],
+    [col, row + 2],
+    [col - 1, row],
+    [col + 1, row],
+  ]
+  for (const [nc, nr] of checks) {
+    if (get_base_level(nc, nr) < water_level) return true
   }
   return false
 }
@@ -230,10 +223,33 @@ export function get_plant_buffs(col, row, y) {
     [col + dx + 1, row + 1],
   ]
   const near_water_height = y === undefined || Math.abs((y - 1) - water_level) <= 1
+  const pos = tile_to_screen(col, row)
   let has_water = false
   if (near_water_height) {
-    for (const [nc, nr] of neighbors) {
-      if (get_base_level(nc, nr) < water_level && !is_solid(nc, nr, water_level)) {
+    for (let dr = -4; dr <= 4 && !has_water; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        const nc = col + dc
+        const nr = row + dr
+        const npos = tile_to_screen(nc, nr)
+        const wx = npos.x - pos.x
+        const wy = (npos.y - pos.y) * 2
+        if (wx * wx + wy * wy > 42 * 42) continue
+        if (get_base_level(nc, nr) < water_level && !is_solid(nc, nr, water_level)) {
+          has_water = true
+          break
+        }
+      }
+    }
+  }
+  if (!has_water) {
+    for (const [key, type] of state.placed_voxels) {
+      if (type !== "water") continue
+      const [nc, nr, ny] = key.split(",").map(Number)
+      if (y !== undefined && Math.abs((y - 1) - ny) > 1) continue
+      const npos = tile_to_screen(nc, nr)
+      const wx = npos.x - pos.x
+      const wy = (npos.y - pos.y) * 2
+      if (wx * wx + wy * wy <= 42 * 42) {
         has_water = true
         break
       }

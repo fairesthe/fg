@@ -8,6 +8,7 @@ import {
   reset_save_btn,
   half_tile_h,
   toolbar_slots,
+  max_y,
   min_y,
   pixel_size_input,
   pixel_size_label,
@@ -826,6 +827,7 @@ async function start() {
       }
       if (!hit || hit.is_water || hit.face !== "top") return
       const ty = hit.y + 1
+      if (ty > max_y) return
       if (is_solid(hit.col, hit.row, ty)) return
       const tkey = `${hit.col},${hit.row},${ty}`
       if (tkey === state.moving_plant.key) {
@@ -854,6 +856,7 @@ async function start() {
     // place carried plant onto any empty dirt top and consume 1 moving box
     if (!hit || hit.is_water || hit.block_type !== "dirt" || hit.face !== "top") return
     const ty = hit.y + 1
+    if (ty > max_y) return
     if (is_solid(hit.col, hit.row, ty)) return
     const tkey = `${hit.col},${hit.row},${ty}`
     if (tkey === state.moving_plant.key) {
@@ -941,6 +944,7 @@ async function start() {
     if (is_plant_type(block_type)) {
       if (hit.is_water || hit.block_type !== "dirt" || hit.face !== "top") return
       const ty = hit.y + 1
+      if (ty > max_y) return
       if (is_solid(hit.col, hit.row, ty)) return
       const tkey = `${hit.col},${hit.row},${ty}`
       // keep removed_voxels intact so harvesting doesnt restore dug terrain
@@ -1017,6 +1021,7 @@ async function start() {
       tc = hit.col + dx + 1
       tr = hit.row + 1
     }
+    if (ty > max_y) return
 
     if (is_solid(tc, tr, ty)) return
 
