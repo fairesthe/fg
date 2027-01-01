@@ -4,8 +4,6 @@ Drag the mouse to pan the camera.
 
 Click a tool, item, or tile on the left and click on the garden to use it.
 
-(version: alpha 1)
-
 [pgbrk]
 
 It's easy to garden.

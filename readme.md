@@ -1,5 +1,7 @@
 # fishcoin garden
 
+version: alpha 3
+
 a little isometric garden game i built
 
 plant stuff for *coin*

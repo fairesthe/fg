@@ -31,7 +31,7 @@ plants:
     name: fishcoin clover
     seed_name: fishcoin clover seed
     cost_pc: 10
-    reward_fc: 10
+    reward_fc: 12
     reward_pc: 10
     grow_seconds: 8
     multi_harvest: false

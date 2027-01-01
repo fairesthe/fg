@@ -1681,4 +1681,21 @@ async function start() {
   })
 }
 
+// --------------------
+// version label
+async function load_version() {
+  const el = document.getElementById("version_label")
+  if (!el) return
+  try {
+    const res = await fetch("./readme.md", { cache: "no-store" })
+    if (!res.ok) return
+    const text = await res.text()
+    const match = text.match(/^version:\s*(.+)$/im)
+    if (match) el.textContent = match[1].trim()
+  } catch (err) {
+    console.warn("version load failed", err)
+  }
+}
+
+load_version()
 start()
