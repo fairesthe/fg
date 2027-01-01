@@ -126,11 +126,81 @@ function get_slot_icon(slot_id) {
 const text_canvas = document.createElement("canvas")
 const text_ctx = text_canvas.getContext("2d", { willReadFrequently: true })
 const text_cache = new Map()
+let bitmap_font_img = null
+let bitmap_font_meta = null
+
+export function set_bitmap_font(img, meta) {
+  if (!img || !meta || !meta.glyphs) return
+  bitmap_font_img = img
+  bitmap_font_meta = meta
+  text_cache.clear()
+}
 
 function get_pixel_text_sprite(text, size, color) {
   const key = `${text}|${size}|${color}`
   const cached = text_cache.get(key)
   if (cached) return cached
+
+  if (bitmap_font_img && bitmap_font_meta) {
+    const glyphs = bitmap_font_meta.glyphs
+    const h = bitmap_font_meta.line_h || 13
+    let total_w = 0
+    for (let i = 0; i < text.length; i++) {
+      const g = glyphs[text[i]] || glyphs["?"]
+      if (g) total_w += g.adv
+    }
+    const w = Math.max(1, total_w)
+    const sprite = document.createElement("canvas")
+    sprite.width = w
+    sprite.height = h
+    const sctx = sprite.getContext("2d")
+    sctx.imageSmoothingEnabled = false
+    let cx = 0
+    for (let i = 0; i < text.length; i++) {
+      const g = glyphs[text[i]] || glyphs["?"]
+      if (!g) continue
+      if (g.w > 0 && g.h > 0) {
+        sctx.drawImage(bitmap_font_img, g.x, 0, g.w, g.h, cx + g.xoff, g.yoff, g.w, g.h)
+      }
+      cx += g.adv
+    }
+    sctx.globalCompositeOperation = "source-atop"
+    sctx.fillStyle = color
+    sctx.fillRect(0, 0, w, h)
+    sctx.globalCompositeOperation = "source-over"
+
+    // tight-crop to match old sprite sizing and alignment
+    const data = sctx.getImageData(0, 0, w, h).data
+    let min_x = w
+    let min_y = h
+    let max_x = -1
+    let max_y = -1
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        if (data[(y * w + x) * 4 + 3] > 0) {
+          if (x < min_x) min_x = x
+          if (y < min_y) min_y = y
+          if (x > max_x) max_x = x
+          if (y > max_y) max_y = y
+        }
+      }
+    }
+    let out = sprite
+    if (max_x >= min_x && max_y >= min_y) {
+      out = document.createElement("canvas")
+      out.width = max_x - min_x + 1
+      out.height = max_y - min_y + 1
+      const octx = out.getContext("2d")
+      octx.imageSmoothingEnabled = false
+      octx.drawImage(sprite, min_x, min_y, out.width, out.height, 0, 0, out.width, out.height)
+    } else {
+      out = document.createElement("canvas")
+      out.width = 1
+      out.height = 1
+    }
+    text_cache.set(key, out)
+    return out
+  }
 
   const font = `${size}px "BetterPixels", monospace`
   text_ctx.font = font

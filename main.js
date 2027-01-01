@@ -45,6 +45,7 @@ import {
   get_visible_toolbar_slots,
   get_shop_layout,
   pick_coin_counter,
+  set_bitmap_font,
 } from "./ui.js"
 import { toggle_fishing_cast } from "./fishing.js"
 import { render, request_render } from "./render.js"
@@ -278,6 +279,8 @@ async function start() {
     loaded_guide,
     loaded_hole_man,
     loaded_plants_yaml,
+    loaded_font_img,
+    loaded_font_meta,
   ] = await Promise.all([
     load_image("assets/tiles/tile_grass.png"),
     load_image("assets/tiles/tile_dirt.png"),
@@ -309,8 +312,11 @@ async function start() {
     fetch("assets/text/guide.txt").then((r) => r.text()).catch(() => ""),
     fetch("assets/text/hole_man.yaml").then((r) => r.text()).catch(() => ""),
     fetch("assets/plants/plants.yaml").then((r) => r.text()).catch(() => ""),
+    load_image("assets/fonts/betterpixels_16.png").catch(() => null),
+    fetch("assets/fonts/betterpixels_16.json").then((r) => r.json()).catch(() => null),
     document.fonts.load('16px "BetterPixels"').catch(() => null),
   ])
+  if (loaded_font_img && loaded_font_meta) set_bitmap_font(loaded_font_img, loaded_font_meta)
   if (loaded_plants_yaml) parse_plants_yaml(loaded_plants_yaml)
 
   // auto-load seed and 4 stage sprites for every plant defined in plants.yaml
@@ -530,8 +536,75 @@ async function start() {
     }
   })
 
+  // --------------------
+  // wasd and arrow key camera panning
+  const pan_keys = new Set()
+  let pan_raf = 0
+  let pan_last_time = 0
+  const pan_speed = 180
+
+  const is_pan_key = (key) => {
+    const k = key.toLowerCase()
+    return (
+      k === "w" ||
+      k === "a" ||
+      k === "s" ||
+      k === "d" ||
+      key === "ArrowUp" ||
+      key === "ArrowDown" ||
+      key === "ArrowLeft" ||
+      key === "ArrowRight"
+    )
+  }
+
+  const is_gui_open = () => state.editing_sign_key || state.hole_open || state.guide_open || state.bag_open
+
+  const step_camera_pan = (now) => {
+    if (pan_keys.size === 0 || is_gui_open()) {
+      pan_keys.clear()
+      pan_raf = 0
+      return
+    }
+    const dt = pan_last_time ? Math.min(0.05, (now - pan_last_time) / 1000) : 0
+    pan_last_time = now
+    let dx = 0
+    let dy = 0
+    if (pan_keys.has("a") || pan_keys.has("ArrowLeft")) dx -= 1
+    if (pan_keys.has("d") || pan_keys.has("ArrowRight")) dx += 1
+    if (pan_keys.has("w") || pan_keys.has("ArrowUp")) dy -= 1
+    if (pan_keys.has("s") || pan_keys.has("ArrowDown")) dy += 1
+    if (dx !== 0 || dy !== 0) {
+      const len = Math.hypot(dx, dy)
+      state.cam_x += (dx / len) * pan_speed * dt
+      state.cam_y += (dy / len) * pan_speed * dt
+      refresh_hover()
+      request_render()
+    }
+    pan_raf = requestAnimationFrame(step_camera_pan)
+  }
+
+  window.addEventListener("keyup", (e) => {
+    const k = e.key.startsWith("Arrow") ? e.key : e.key.toLowerCase()
+    pan_keys.delete(k)
+  })
+
+  window.addEventListener("blur", () => {
+    pan_keys.clear()
+  })
+
   window.addEventListener("keydown", (e) => {
     if (state.editing_sign_key) return
+    if (is_pan_key(e.key)) {
+      if (is_gui_open()) return
+      if (e.key.startsWith("Arrow")) e.preventDefault()
+      const k = e.key.startsWith("Arrow") ? e.key : e.key.toLowerCase()
+      pan_keys.add(k)
+      if (!pan_raf) {
+        pan_last_time = performance.now()
+        pan_raf = requestAnimationFrame(step_camera_pan)
+      }
+      return
+    }
     if (e.key === "Escape" && state.moving_plant) {
       restore_moving_plant()
       request_render()
