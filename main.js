@@ -1029,7 +1029,7 @@ async function start() {
       const luck = get_clover_luck()
       const is_mythic = Math.random() < mythic_config.chance * (1 + luck)
       const now = Date.now()
-      const tulip_hues = [0, 25, 215, 275, 310, 335]
+      const tulip_hues = [0, 25, 55, 215, 275, 310, 335, -1]
       const flower_hue = block_type === "tulip" ? tulip_hues[Math.floor(Math.random() * tulip_hues.length)] : 0
       state.plants.set(tkey, {
         type: block_type,

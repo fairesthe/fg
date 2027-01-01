@@ -54,7 +54,7 @@ export function get_hue_shifted_sprite(img, hue_deg) {
     by_hue = new Map()
     hue_sprite_cache.set(img, by_hue)
   }
-  const h = ((Math.round(hue_deg) % 360) + 360) % 360
+  const h = hue_deg === -1 ? -1 : ((Math.round(hue_deg) % 360) + 360) % 360
   const cached = by_hue.get(h)
   if (cached) return cached
 
@@ -63,7 +63,7 @@ export function get_hue_shifted_sprite(img, hue_deg) {
   off.height = img.height
   const octx = off.getContext("2d")
   octx.imageSmoothingEnabled = false
-  octx.filter = `hue-rotate(${h}deg) brightness(1.18) saturate(1.2)`
+  octx.filter = h === -1 ? "saturate(0) brightness(1.45)" : `hue-rotate(${h}deg) brightness(1.18) saturate(1.2)`
   octx.drawImage(img, 0, 0)
   octx.filter = "none"
   by_hue.set(h, off)
