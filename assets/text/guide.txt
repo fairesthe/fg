@@ -79,10 +79,12 @@ Fishing ----
 
 BFish
 
-Cast in the water and STOP wiggling your mouse. Fish are shy.
+Cast in the water. remember, fish are shy
 
-Sometimes they just nibble. DO NOT FALL FOR IT. Wait until the bobber vanishes under the water, THEN yank!
+Sometimes they just nibble.
+DO NOT FALL FOR IT.
+Wait until the bobber vanishes under the water, THEN yank!
 
-Use caught fish on your plants to give them a big boost.
+You can also use the caught fish on your plants
 
 Yes

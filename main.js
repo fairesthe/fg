@@ -47,7 +47,7 @@ import {
   pick_coin_counter,
   set_bitmap_font,
 } from "./ui.js"
-import { reset_fishing_physics, toggle_fishing_cast } from "./fishing.js"
+import { reset_fishing_physics, set_fishing_yank_handler, toggle_fishing_cast } from "./fishing.js"
 import { render, request_render } from "./render.js"
 import { clear_voxel_cache, get_base_level, get_clover_info, get_clover_luck_bonus, has_natural_rock, is_plant_type, is_solid, pick_plant, pick_tile, pick_water_tile, tile_to_screen } from "./world.js"
 
@@ -628,6 +628,13 @@ async function start() {
       request_render()
       return
     }
+    if (e.key === "Escape" && state.selected_slot) {
+      state.selected_slot = null
+      state.hover_tile = null
+      update_cursor()
+      request_render()
+      return
+    }
     const digit_idx = e.key === "0" ? 9 : e.key >= "1" && e.key <= "9" ? Number(e.key) - 1 : -1
     if (digit_idx < 0) return
     const visible = get_visible_toolbar_slots()
@@ -1173,6 +1180,13 @@ async function start() {
     request_render()
     return true
   }
+
+  set_fishing_yank_handler((pkey) => {
+    const plant = state.plants.get(pkey)
+    if (!plant) return
+    const [pc, pr, py] = pkey.split(",").map(Number)
+    dig_block_at({ col: pc, row: pr, y: py, block_type: plant.type, is_water: false })
+  })
 
   const dig_block_at = (hit) => {
     if (hit.is_water || hit.block_type === "water" || hit.y <= min_y) return

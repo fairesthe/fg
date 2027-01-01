@@ -4,6 +4,8 @@
 
 ## future ideas:
 - automation with sprinklers and farmer wilfreds
+- phone and touchscreen support, including zoom
+- discovered plants and achievements in a seperate book (fishing for carrots)
 - pre-built structures that can spawn around the map
 - different biomes - a chance per wallet
 - day/night cycle tied to real time
@@ -13,6 +15,7 @@
 - cat
 - aquarium for caught fish that digs up stuff
 - different fish in different bodies of water (altitude/depth/pond)
+- easter egg: fishing in the coin hole
 - sound effects
 - music (somehow situational - maybe different sliders for weather and day/night cycle (interactive))
 - snail

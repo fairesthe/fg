@@ -1,11 +1,16 @@
 import { bump_slot, ctx, fishing_loot, fishing_streak, fishing_timing, half_tile_h, half_tile_w, height_levels, sprite_pad_x, sprite_pad_y, state, step_px, view_h, view_w, water_level } from "./config.js"
 import { draw_pixel_text, get_mythic_rainbow } from "./ui.js"
-import { get_base_level, get_clover_luck_bonus, get_visible_bounds, is_solid, tile_to_screen } from "./world.js"
+import { get_base_level, get_clover_luck_bonus, get_visible_bounds, is_solid, pick_plant, tile_to_screen } from "./world.js"
 
 const mirrored_rod_cache = new WeakMap()
 let last_flipped = null
 let last_tip_x = 0
 let last_rod_right_x = 0
+let on_yank_plant = null
+
+export function set_fishing_yank_handler(fn) {
+  on_yank_plant = fn
+}
 
 const CAST_LINE_LEN = 92
 const IDLE_LINE_LEN = 14
@@ -51,9 +56,44 @@ function point_in_diamond(px, py, cx, top_y) {
   return Math.abs(px - cx) / half_tile_w + Math.abs(py - cy) / half_tile_h <= 1
 }
 
+let hole_mask_data = null
+let hole_mask_w = 0
+let hole_mask_h = 0
+
+function get_hole_mask() {
+  if (hole_mask_data) return hole_mask_data
+  if (!state.hole_img) return null
+  const off = document.createElement("canvas")
+  off.width = state.hole_img.width
+  off.height = state.hole_img.height
+  const octx = off.getContext("2d")
+  octx.drawImage(state.hole_img, 0, 0)
+  hole_mask_w = off.width
+  hole_mask_h = off.height
+  hole_mask_data = octx.getImageData(0, 0, hole_mask_w, hole_mask_h).data
+  return hole_mask_data
+}
+
+function is_screen_point_hole(mx, my) {
+  if (!state.spawn_hole_key) return false
+  const mask = get_hole_mask()
+  if (!mask) return false
+  const [col, row, y] = state.spawn_hole_key.split(",").map(Number)
+  const mid_level = Math.floor(height_levels / 2)
+  const pos = tile_to_screen(col, row)
+  const lift = (y - mid_level) * step_px
+  const draw_x = Math.round(pos.x - sprite_pad_x - state.cam_x)
+  const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y)
+  const lx = Math.floor(mx - draw_x)
+  const ly = Math.floor(my - draw_y)
+  if (lx < 0 || ly < 0 || lx >= hole_mask_w || ly >= hole_mask_h) return false
+  return mask[(ly * hole_mask_w + lx) * 4 + 3] > 0
+}
+
 function is_screen_point_water(mx, my) {
   const bounds = get_visible_bounds()
   const mid_level = Math.floor(height_levels / 2)
+  const water_surface_offset = Math.round(step_px * 0.45)
   // check moved/placed water blocks first
   for (const [key, type] of state.placed_voxels) {
     if (type !== "water") continue
@@ -63,7 +103,7 @@ function is_screen_point_water(mx, my) {
     const draw_x = Math.round(pos.x - sprite_pad_x - state.cam_x)
     const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y)
     const cx = draw_x + sprite_pad_x + half_tile_w
-    const top_y = draw_y + 3
+    const top_y = draw_y + 3 + water_surface_offset
     if (point_in_diamond(mx, my, cx, top_y)) return true
   }
   for (let row = bounds.end_row; row >= bounds.start_row; row--) {
@@ -76,7 +116,7 @@ function is_screen_point_water(mx, my) {
       const draw_x = Math.round(pos.x - sprite_pad_x - state.cam_x)
       const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y)
       const cx = draw_x + sprite_pad_x + half_tile_w
-      const top_y = draw_y + 3
+      const top_y = draw_y + 3 + water_surface_offset
       if (point_in_diamond(mx, my, cx, top_y)) return true
     }
   }
@@ -381,6 +421,33 @@ function update_fish_ai(cast, step_dt, bob_x, bob_y) {
   return { ox, oy }
 }
 
+function draw_bobber_drop_shadow(cast) {
+  let sx = 0
+  let sy = 0
+  let alpha = 0.35
+  if (cast.active && cast.dropping) {
+    sx = Math.round(cast.world_x - state.cam_x)
+    sy = Math.round(cast.world_y - state.cam_y)
+  } else if (!cast.active && !cast.reeling_in && state.mouse_pos) {
+    sx = Math.round(state.mouse_pos.x)
+    sy = Math.round(state.mouse_pos.y + CAST_LINE_LEN * 0.85)
+  } else {
+    return
+  }
+  ctx.save()
+  ctx.globalAlpha = alpha
+  ctx.fillStyle = "#081420"
+  const rows = [
+    { x: sx - 2, y: sy - 1, w: 4 },
+    { x: sx - 3, y: sy, w: 6 },
+    { x: sx - 2, y: sy + 1, w: 4 },
+  ]
+  for (const r of rows) {
+    ctx.fillRect(r.x, r.y, r.w, 1)
+  }
+  ctx.restore()
+}
+
 function draw_fish_shadow(cast) {
   if (!cast.active || !cast.in_water || cast.dropping) return
   if (cast.fish_state !== "approaching" && cast.fish_state !== "retreat" && cast.fish_state !== "spooked") return
@@ -498,6 +565,20 @@ function update_rope(nodes, tip_x, tip_y, bob_x, bob_y, seg_len, cast_active, fl
 export function toggle_fishing_cast(mx, my) {
   const cast = state.fishing_cast
   if (cast.active && !cast.reeling_in) {
+    if (cast.hooked_plant_key) {
+      if (on_yank_plant) on_yank_plant(cast.hooked_plant_key)
+      if ((state.coins.fishcoin || 0) > 0) {
+        state.coins.fishcoin -= 1
+        cast.caught_loot = { entry: { type: "fishcoin" }, amount: 1 }
+      } else {
+        cast.caught_loot = { entry: { type: "fishcoin" }, amount: 0 }
+      }
+      cast.hooked_plant_key = null
+      cast.reeling_in = true
+      cast.dropping = false
+      cast.in_water = false
+      return
+    }
     if (cast.fish_state === "bite") {
       const bx = cast.world_x - state.cam_x
       const by = cast.world_y - state.cam_y
@@ -518,6 +599,7 @@ export function toggle_fishing_cast(mx, my) {
     cast.reeling_in = true
     cast.dropping = false
     cast.in_water = false
+    cast.in_hole = false
     return
   }
   if (cast.reeling_in) return
@@ -532,7 +614,10 @@ export function toggle_fishing_cast(mx, my) {
   cast.line_len = CAST_LINE_LEN
   cast.bob_phase = 0
   cast.in_water = false
+  cast.in_hole = false
+  cast.hole_depth = 0
   cast.fish_state = "idle"
+  cast.hooked_plant_key = null
   cast.spook_score = 0
   cast.last_mx = mx
   cast.last_my = my
@@ -563,7 +648,9 @@ export function update_and_draw_fishing(dt) {
     cast.active = false
     cast.reeling_in = false
     cast.in_water = false
+    cast.in_hole = false
     cast.dropping = false
+    cast.hooked_plant_key = null
     cur_line_len = IDLE_LINE_LEN
     state.fishing_nodes.length = 0
     last_flipped = null
@@ -599,7 +686,7 @@ export function update_and_draw_fishing(dt) {
       const dist = Math.hypot(dx, dy) || 0.0001
       if (cur_line_len <= IDLE_LINE_LEN + 0.5 || dist <= IDLE_LINE_LEN + 2) {
         if (cast.caught_loot) {
-          award_fishing_catch(tip_x, tip_y + 12, cast.caught_loot)
+          if (cast.caught_loot.amount > 0) award_fishing_catch(tip_x, tip_y + 12, cast.caught_loot)
           cast.caught_loot = null
         }
         cast.active = false
@@ -623,14 +710,50 @@ export function update_and_draw_fishing(dt) {
         bob_x = cast.world_x - state.cam_x
         bob_y = cast.world_y - state.cam_y
         cast.in_water = is_screen_point_water(bob_x, bob_y)
+        const in_hole = !cast.in_water && is_screen_point_hole(bob_x, bob_y)
         if (cast.in_water) spawn_water_splash(bob_x, bob_y, 6, true)
-        else {
-          lose_streak(cast, bob_y)
-          cast.reeling_in = true
+        else if (in_hole) {
+          cast.in_water = true
+          cast.in_hole = true
+        } else {
+          const pkey = pick_plant(bob_x, bob_y)
+          const plant = pkey ? state.plants.get(pkey) : null
+          if (plant && plant.last_stage >= 3 && on_yank_plant) {
+            cast.hooked_plant_key = pkey
+            lose_streak(cast, bob_y)
+          } else {
+            lose_streak(cast, bob_y)
+            cast.reeling_in = true
+          }
         }
       } else {
         bob_y = cast.drop_world_y - state.cam_y
       }
+    } else if (cast.in_hole) {
+      if (!is_screen_point_hole(bob_x, bob_y)) {
+        cast.in_hole = false
+        cast.in_water = false
+        cast.reeling_in = true
+      } else {
+        // let the normal fishing rope move freely without locking bobber
+        cur_line_len = cast.line_len
+        const dx = bob_x - tip_x
+        const dy = bob_y - tip_y
+        const dist = Math.hypot(dx, dy) || 1
+        if (dist > cur_line_len) {
+          bob_x = tip_x + (dx / dist) * cur_line_len
+          bob_y = tip_y + (dy / dist) * cur_line_len
+          cast.world_x = bob_x + state.cam_x
+          cast.world_y = bob_y + state.cam_y
+        }
+      }
+    } else if (cast.hooked_plant_key) {
+      const dist = Math.hypot(tip_x - bob_x, tip_y - bob_y)
+      if (dist > 140 || !state.plants.has(cast.hooked_plant_key)) {
+        cast.hooked_plant_key = null
+        cast.reeling_in = true
+      }
+      cur_line_len = Math.min(140, Math.max(IDLE_LINE_LEN, dist))
     } else {
       cur_line_len = cast.line_len
       const dx = bob_x - tip_x
@@ -687,8 +810,9 @@ export function update_and_draw_fishing(dt) {
     )
   }
 
+  draw_bobber_drop_shadow(cast)
   draw_fish_shadow(cast)
-  if (bobber_in_water && cast.fish_state !== "bite") draw_bobber()
+  if (bobber_in_water && !cast.in_hole && cast.fish_state !== "bite") draw_bobber()
 
   ctx.fillStyle = "#e8e8e8"
   if (cast.active) {
@@ -711,24 +835,47 @@ export function update_and_draw_fishing(dt) {
       prev_x = cx
       prev_y = cy
     }
-  } else {
-    for (let i = 0; i < SEG_COUNT - 1; i++) {
-      draw_pixel_rope_line(nodes[i].x, nodes[i].y, nodes[i + 1].x, nodes[i + 1].y)
+    if (cast.in_hole) {
+      const last_dx = p2.x - ctrl_x
+      const last_dy = p2.y - ctrl_y
+        if (last_dy < 0) {
+          cast.in_hole = false
+          cast.in_water = false
+          cast.reeling_in = true
+        } else {
+          const last_len = Math.hypot(last_dx, last_dy) || 1
+          const ux = last_dx / last_len
+          const uy = last_dy / last_len
+          ctx.save()
+          const max_steps = 10
+          for (let step = 1; step <= max_steps; step++) {
+            const px = Math.round(p2.x + ux * step)
+            const py = Math.round(p2.y + uy * step)
+            if (!is_screen_point_hole(px, py)) break
+            ctx.globalAlpha = Math.max(0, 1 - step / max_steps)
+            ctx.fillRect(px, py, 1, 1)
+          }
+          ctx.restore()
+        }
+      }
+    } else {
+      for (let i = 0; i < SEG_COUNT - 1; i++) {
+        draw_pixel_rope_line(nodes[i].x, nodes[i].y, nodes[i + 1].x, nodes[i + 1].y)
+      }
     }
-  }
 
-  if (!bobber_in_water) draw_bobber()
-  if (state.hook_img && !bobber_in_water) {
-    const h = nodes[hook_idx]
-    if (cast.reeling_in && cast.caught_loot) {
-      const loot_img = get_loot_icon(cast.caught_loot.entry)
-      if (loot_img) ctx.drawImage(loot_img, Math.round(h.x - 6), Math.round(h.y + 2), 12, 12)
+    if (!bobber_in_water && !cast.in_hole) draw_bobber()
+    if (state.hook_img && !bobber_in_water && !cast.hooked_plant_key && !cast.in_hole) {
+      const h = nodes[hook_idx]
+      if (cast.reeling_in && cast.caught_loot) {
+        const loot_img = get_loot_icon(cast.caught_loot.entry)
+        if (loot_img) ctx.drawImage(loot_img, Math.round(h.x - 6), Math.round(h.y + 2), 12, 12)
+      }
+      ctx.drawImage(state.hook_img, Math.round(h.x - state.hook_img.width / 2), Math.round(h.y - 1))
     }
-    ctx.drawImage(state.hook_img, Math.round(h.x - state.hook_img.width / 2), Math.round(h.y - 1))
-  }
 
-  ctx.drawImage(rod_img, rod_x, rod_y)
-  draw_streak(cast, rod_x, rod_img.width, tip_y, step_dt)
-  update_and_draw_splashes(dt)
-  return true
-}
+    ctx.drawImage(rod_img, rod_x, rod_y)
+    draw_streak(cast, rod_x, rod_img.width, tip_y, step_dt)
+    update_and_draw_splashes(dt)
+    return true
+  }
