@@ -432,8 +432,13 @@ async function start() {
       save_garden()
     }, 300)
   }
-  window.addEventListener("beforeunload", save_garden)
-  setInterval(save_garden, 5000)
+  let resetting_save = false
+  window.addEventListener("beforeunload", () => {
+    if (!resetting_save) save_garden()
+  })
+  setInterval(() => {
+    if (!resetting_save) save_garden()
+  }, 5000)
 
   if (save_btn) {
     save_btn.addEventListener("click", () => {
@@ -446,6 +451,7 @@ async function start() {
   }
   if (reset_save_btn) {
     reset_save_btn.addEventListener("click", () => {
+      resetting_save = true
       clear_garden_save()
       location.reload()
     })
@@ -912,6 +918,9 @@ async function start() {
       return
     }
 
+    // never allow modifying the coin hole block itself
+    if (state.spawn_hole_key && `${hit.col},${hit.row},${hit.y}` === state.spawn_hole_key) return
+
     // placing grasstop onto dirt turns it into grass
     if (block_type === "grasstop") {
       if (hit.is_water || hit.block_type !== "dirt") return
@@ -1027,6 +1036,7 @@ async function start() {
 
   const dig_block_at = (hit) => {
     if (hit.is_water || hit.y <= min_y) return
+    if (state.spawn_hole_key && `${hit.col},${hit.row},${hit.y}` === state.spawn_hole_key) return
     if (is_plant_type(hit.block_type) && harvest_plant_at(hit.col, hit.row, hit.y, false)) {
       return
     }
@@ -1096,6 +1106,7 @@ async function start() {
       if (harvest_plant_at(pc, pr, py, true)) return
     }
     if (hit.is_water || hit.block_type !== "grass") return
+    if (state.spawn_hole_key && `${hit.col},${hit.row},${hit.y}` === state.spawn_hole_key) return
     const key = `${hit.col},${hit.row},${hit.y}`
     spawn_break_particles(hit.col, hit.row, hit.y, "grass")
     if (state.placed_voxels.get(key) === "grass") {
