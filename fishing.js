@@ -89,8 +89,8 @@ function spawn_water_splash(x, y, count = 16, gentle = false) {
     const angle = -Math.PI * 0.15 - Math.random() * Math.PI * 0.7
     const speed = gentle ? 10 + Math.random() * 18 : 20 + Math.random() * 36
     state.fishing_cast.splashes.push({
-      x: x + (Math.random() - 0.5) * 6,
-      y: y + (Math.random() - 0.5) * 3,
+      x: x + state.cam_x + (Math.random() - 0.5) * 6,
+      y: y + state.cam_y + (Math.random() - 0.5) * 3,
       vx: Math.cos(angle) * speed,
       vy: Math.sin(angle) * speed,
       size: gentle ? (Math.random() < 0.4 ? 2 : 1) : Math.random() < 0.45 ? 3 : 2,
@@ -118,7 +118,7 @@ function update_and_draw_splashes(dt) {
     ctx.save()
     ctx.globalAlpha = alpha
     ctx.fillStyle = p.color
-    ctx.fillRect(Math.round(p.x), Math.round(p.y), p.size, p.size)
+    ctx.fillRect(Math.round(p.x - state.cam_x), Math.round(p.y - state.cam_y), p.size, p.size)
     ctx.restore()
   }
   return splashes.length > 0
@@ -453,7 +453,7 @@ function update_rope(nodes, tip_x, tip_y, bob_x, bob_y, seg_len, cast_active, fl
   nodes[0].oy = tip_y
 
   const grav = (cast_active ? 520 : 320) * step_dt * step_dt
-  const damp = 0.92
+  const damp = Math.pow(0.92, step_dt * 60)
   for (let i = 1; i < SEG_COUNT; i++) {
     const n = nodes[i]
     const vx = (n.x - n.ox) * damp

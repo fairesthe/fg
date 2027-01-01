@@ -573,10 +573,11 @@ async function start() {
     if (pan_keys.has("d") || pan_keys.has("ArrowRight")) dx += 1
     if (pan_keys.has("w") || pan_keys.has("ArrowUp")) dy -= 1
     if (pan_keys.has("s") || pan_keys.has("ArrowDown")) dy += 1
+    const pan_speed_mult = 2
     if (dx !== 0 || dy !== 0) {
       const len = Math.hypot(dx, dy)
-      state.cam_x += (dx / len) * pan_speed * dt
-      state.cam_y += (dy / len) * pan_speed * dt
+      state.cam_x += (dx / len) * pan_speed * pan_speed_mult * dt
+      state.cam_y += (dy / len) * pan_speed * pan_speed_mult * dt
       refresh_hover()
       request_render()
     }
