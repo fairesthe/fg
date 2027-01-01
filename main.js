@@ -47,7 +47,7 @@ import {
 } from "./ui.js"
 import { toggle_fishing_cast } from "./fishing.js"
 import { render, request_render } from "./render.js"
-import { clear_voxel_cache, get_base_level, get_clover_info, get_clover_luck_bonus, has_natural_rock, is_plant_type, is_solid, pick_plant, pick_tile, tile_to_screen } from "./world.js"
+import { clear_voxel_cache, get_base_level, get_clover_info, get_clover_luck_bonus, has_natural_rock, is_plant_type, is_solid, pick_plant, pick_tile, pick_water_tile, tile_to_screen } from "./world.js"
 
 function get_ring_neighbors(col, row) {
   const is_odd = Math.abs(row % 2) === 1
@@ -850,11 +850,10 @@ async function start() {
     // place lily pad directly onto open water surface
     if (block_type === "lilypad") {
       if (!state.mouse_pos) return
-      const b_hit = hit
-      const col = b_hit.col
-      const row = b_hit.row
-      const is_water_spot = get_base_level(col, row) < water_level && !is_solid(col, row, water_level)
-      if (!is_water_spot) return
+      const w_hit = pick_water_tile(state.mouse_pos.x, state.mouse_pos.y)
+      if (!w_hit) return
+      const col = w_hit.col
+      const row = w_hit.row
       const lkey = `${col},${row},${water_level}`
       state.placed_voxels.set(lkey, "lilypad")
       const col_key = `${col},${row}`
@@ -923,9 +922,9 @@ async function start() {
       }
       // mark as placed so grass decor stays cleared
       state.placed_voxels.set(key, "grass")
-    state.inventory.grasstop--
-    state.world_dirty = true
-    bump_slot("grasstop")
+      state.inventory.grasstop--
+      state.world_dirty = true
+      bump_slot("grasstop")
       if (state.inventory.grasstop <= 0 && state.selected_slot === "grasstop") {
         state.selected_slot = null
         state.hover_tile = null
@@ -1468,11 +1467,11 @@ async function start() {
       const help = get_hole_help_rect()
       state.hovered_help_btn = Boolean(
         !hit_close &&
-          help &&
-          state.mouse_pos.x >= help.x &&
-          state.mouse_pos.x <= help.x + help.w &&
-          state.mouse_pos.y >= help.y &&
-          state.mouse_pos.y <= help.y + help.h
+        help &&
+        state.mouse_pos.x >= help.x &&
+        state.mouse_pos.x <= help.x + help.w &&
+        state.mouse_pos.y >= help.y &&
+        state.mouse_pos.y <= help.y + help.h
       )
       const shop_arrows = get_shop_arrow_rects()
       state.hovered_shop_arrow = null

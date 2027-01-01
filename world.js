@@ -431,6 +431,29 @@ export function pick_plant(mx, my) {
   return best ? best.key : null
 }
 
+export function pick_water_tile(mx, my) {
+  const bounds = get_visible_bounds()
+  const mid_level = Math.floor(height_levels / 2)
+  const water_dip = Math.round(step_px * 0.45)
+  for (let row = bounds.end_row; row >= bounds.start_row; row--) {
+    for (let col = bounds.end_col; col >= bounds.start_col; col--) {
+      const base = get_base_level(col, row)
+      if (base >= water_level) continue
+      if (is_solid(col, row, water_level)) continue
+      const pos = tile_to_screen(col, row)
+      const lift = (water_level - mid_level) * step_px
+      const draw_x = Math.round(pos.x - sprite_pad_x - state.cam_x)
+      const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y + water_dip)
+      const cx = draw_x + sprite_pad_x + half_tile_w
+      const top_y = draw_y + 3
+      if (point_in_diamond(mx, my, cx, top_y)) {
+        return { col, row, y: water_level }
+      }
+    }
+  }
+  return null
+}
+
 export function pick_tile(mx, my) {
   const bounds = get_visible_bounds()
   const mid_level = Math.floor(height_levels / 2)
