@@ -154,9 +154,8 @@ function draw_tile(target_ctx, img, col, row, y, is_water = false, is_grass = fa
   const pos = tile_to_screen(col, row)
   const mid_level = Math.floor(height_levels / 2)
   const lift = (y - mid_level) * step_px
-  const water_dip = is_water ? Math.round(step_px * 0.45) : 0
   const draw_x = Math.round(pos.x - sprite_pad_x - state.cam_x)
-  const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y + water_dip)
+  const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y)
   // skip offscreen padded tiles completely
   if (draw_x + sprite_size < 0 || draw_x > view_w || draw_y + sprite_size < 0 || draw_y > view_h) {
     return
@@ -460,6 +459,9 @@ export function render(skip_gui = false) {
             img = state.wood_img || state.dirt_img || state.tile_img
           } else if (block_type === "golden_wood") {
             img = state.golden_wood_img || state.wood_img || state.tile_img
+          } else if (block_type === "water") {
+            draw_tile(world_ctx, state.water_img || state.tile_img, col, row, y, true)
+            continue
           } else if (block_type === "lilypad") {
             draw_tile(world_ctx, state.water_img || state.tile_img, col, row, y, true)
             if (state.lilypad_img) draw_tile(world_ctx, state.lilypad_img, col, row, y, true, false, true)
@@ -564,21 +566,31 @@ export function render(skip_gui = false) {
           Math.round(state.mouse_pos.y - 2)
         )
       }
-      const mp = state.moving_plant.plant
-      const stage = mp.last_stage || 0
-      const imgs = state.plant_imgs[mp.type]
-      const pimg = imgs ? imgs.stages[stage] : null
-      if (pimg) {
-        const px = Math.round(state.mouse_pos.x - pimg.width / 2)
-        const py = Math.round(state.mouse_pos.y - pimg.height + 6)
-        if (mp.is_mythic) {
-          draw_icon_with_outline(ctx, pimg, px, py, pimg.width, get_mythic_rainbow(), pimg.height)
-        } else {
-          ctx.drawImage(pimg, px, py)
+      if (state.moving_plant.kind === "water") {
+        if (state.water_img) {
+          ctx.drawImage(
+            state.water_img,
+            Math.round(state.mouse_pos.x - state.water_img.width / 2),
+            Math.round(state.mouse_pos.y - state.water_img.height + 6)
+          )
         }
-        if (mp.type === "tulip" && stage >= 3 && state.tulip_flower_img) {
-          const flower = get_hue_shifted_sprite(state.tulip_flower_img, mp.flower_hue || 0)
-          if (flower) ctx.drawImage(flower, px, py)
+      } else {
+        const mp = state.moving_plant.plant
+        const stage = mp.last_stage || 0
+        const imgs = state.plant_imgs[mp.type]
+        const pimg = imgs ? imgs.stages[stage] : null
+        if (pimg) {
+          const px = Math.round(state.mouse_pos.x - pimg.width / 2)
+          const py = Math.round(state.mouse_pos.y - pimg.height + 6)
+          if (mp.is_mythic) {
+            draw_icon_with_outline(ctx, pimg, px, py, pimg.width, get_mythic_rainbow(), pimg.height)
+          } else {
+            ctx.drawImage(pimg, px, py)
+          }
+          if (mp.type === "tulip" && stage >= 3 && state.tulip_flower_img) {
+            const flower = get_hue_shifted_sprite(state.tulip_flower_img, mp.flower_hue || 0)
+            if (flower) ctx.drawImage(flower, px, py)
+          }
         }
       }
     }

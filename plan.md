@@ -15,6 +15,9 @@
   - many fish to catch
   - special seed to catch - only grows on water (water lilies)
 - water accelerates plant growth
+- watering can
+- little guy who waters the plants
+- moving box can pick up and move water tiles
 - cat
 - aquarium for caught fish that digs up stuff
 - wood tiles only drop from digging up fully grown `tree`s (2-4 per tree)

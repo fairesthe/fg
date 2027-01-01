@@ -767,9 +767,15 @@ async function start() {
   const restore_moving_plant = () => {
     const mp = state.moving_plant
     if (!mp) return
-    state.placed_voxels.set(mp.key, mp.plant.type)
-    state.plants.set(mp.key, mp.plant)
-    mp.plant.last_growth_at = Date.now()
+    if (mp.kind === "water") {
+      if (mp.was_placed) {
+        state.placed_voxels.set(mp.key, "water")
+      }
+    } else {
+      state.placed_voxels.set(mp.key, mp.plant.type)
+      state.plants.set(mp.key, mp.plant)
+      mp.plant.last_growth_at = Date.now()
+    }
     state.moving_plant = null
     clear_voxel_cache()
     state.world_dirty = true
@@ -779,13 +785,66 @@ async function start() {
     if (!state.moving_plant) {
       if ((state.inventory.move || 0) <= 0) return
       const pkey = pick_plant(pos.x, pos.y) || (hit && is_plant_type(hit.block_type) ? `${hit.col},${hit.row},${hit.y}` : null)
-      if (!pkey) return
-      const plant = state.plants.get(pkey)
-      if (!plant) return
-      state.moving_plant = { key: pkey, plant }
-      state.placed_voxels.delete(pkey)
-      state.plants.delete(pkey)
-      if (state.hovered_plant_key === pkey) state.hovered_plant_key = null
+      if (pkey) {
+        const plant = state.plants.get(pkey)
+        if (!plant) return
+        state.moving_plant = { kind: "plant", key: pkey, plant }
+        state.placed_voxels.delete(pkey)
+        state.plants.delete(pkey)
+        if (state.hovered_plant_key === pkey) state.hovered_plant_key = null
+        clear_voxel_cache()
+        state.world_dirty = true
+        refresh_hover()
+        request_render()
+        return
+      }
+      if (hit && hit.block_type === "water") {
+        const wkey = `${hit.col},${hit.row},${hit.y}`
+        state.placed_voxels.delete(wkey)
+        state.moving_plant = { kind: "water", key: wkey, was_placed: true }
+        clear_voxel_cache()
+        state.world_dirty = true
+        refresh_hover()
+        request_render()
+        return
+      }
+      const whit = pick_water_tile(pos.x, pos.y)
+      if (!whit) return
+      const wkey = `${whit.col},${whit.row},${whit.y}`
+      // main water source stays infinite when scooped
+      state.moving_plant = { kind: "water", key: wkey, was_placed: false }
+      refresh_hover()
+      request_render()
+      return
+    }
+    if (state.moving_plant.kind === "water") {
+      if (pick_water_tile(pos.x, pos.y)) {
+        restore_moving_plant()
+        refresh_hover()
+        request_render()
+        return
+      }
+      if (!hit || hit.is_water || hit.face !== "top") return
+      const ty = hit.y + 1
+      if (is_solid(hit.col, hit.row, ty)) return
+      const tkey = `${hit.col},${hit.row},${ty}`
+      if (tkey === state.moving_plant.key) {
+        restore_moving_plant()
+        refresh_hover()
+        request_render()
+        return
+      }
+      state.placed_voxels.set(tkey, "water")
+      const col_key = `${hit.col},${hit.row}`
+      const prev_max = state.col_max_y.get(col_key)
+      if (prev_max === undefined || ty > prev_max) state.col_max_y.set(col_key, ty)
+      state.moving_plant = null
+      state.inventory.move = Math.max(0, (state.inventory.move || 0) - 1)
+      bump_slot("move")
+      if (state.selected_slot === "move") {
+        state.selected_slot = null
+        state.hover_tile = null
+      }
       clear_voxel_cache()
       state.world_dirty = true
       refresh_hover()

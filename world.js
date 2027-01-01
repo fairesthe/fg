@@ -38,9 +38,13 @@ export function tile_to_screen(col, row) {
 
 export function get_visible_bounds() {
   const mid_level = Math.floor(height_levels / 2)
-  // pad top for low water tiles pushed down and bottom for high hills pushed up
+  let max_y = height_levels
+  for (const y of state.col_max_y.values()) {
+    if (y > max_y) max_y = y
+  }
+  // pad top for low water tiles pushed down and bottom for high hills and player towers pushed up
   const pad_top = Math.ceil((mid_level * step_px) / half_tile_h) + 6
-  const pad_bottom = Math.ceil(((height_levels - mid_level) * step_px) / half_tile_h) + 6
+  const pad_bottom = Math.ceil(((max_y - mid_level) * step_px) / half_tile_h) + 6
   return {
     start_row: Math.floor(state.cam_y / half_tile_h) - pad_top,
     end_row: Math.ceil((state.cam_y + view_h) / half_tile_h) + pad_bottom,
@@ -85,20 +89,27 @@ export function get_col_max_y(col, row) {
 }
 
 function is_near_water(col, row) {
-  const is_odd = Math.abs(row % 2) === 1
-  const dx = is_odd ? 0 : -1
-  const checks = [
-    [col + dx, row - 1],
-    [col + dx + 1, row - 1],
-    [col + dx, row + 1],
-    [col + dx + 1, row + 1],
-    [col, row - 2],
-    [col, row + 2],
-    [col - 1, row],
-    [col + 1, row],
-  ]
-  for (const [nc, nr] of checks) {
-    if (get_base_level(nc, nr) < water_level) return true
+  const pos = tile_to_screen(col, row)
+  // check natural water in a larger 2-tile radius
+  for (let dr = -4; dr <= 4; dr++) {
+    for (let dc = -2; dc <= 2; dc++) {
+      const nc = col + dc
+      const nr = row + dr
+      const npos = tile_to_screen(nc, nr)
+      const dx = npos.x - pos.x
+      const dy = (npos.y - pos.y) * 2
+      if (dx * dx + dy * dy > 42 * 42) continue
+      if (get_base_level(nc, nr) < water_level) return true
+    }
+  }
+  // also check moved/placed water blocks
+  for (const [key, type] of state.placed_voxels) {
+    if (type !== "water") continue
+    const [nc, nr] = key.split(",").map(Number)
+    const npos = tile_to_screen(nc, nr)
+    const dx = npos.x - pos.x
+    const dy = (npos.y - pos.y) * 2
+    if (dx * dx + dy * dy <= 42 * 42) return true
   }
   return false
 }

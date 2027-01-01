@@ -855,16 +855,7 @@ function get_move_box_cost() {
 }
 
 function get_all_shop_entries() {
-  const entries = Object.keys(plant_defs).map((id) => ({
-    id,
-    def: plant_defs[id],
-    is_plant: true,
-  }))
-  entries.push({
-    id: "sign",
-    def: { id: "sign", name: "sign", cost_pc: 25 },
-    is_plant: false,
-  })
+  const entries = []
   entries.push({
     id: "move",
     def: { id: "move", name: "moving box", cost_pc: get_move_box_cost() },
@@ -881,6 +872,13 @@ function get_all_shop_entries() {
       id: "golden_rod",
       def: { id: "golden_rod", name: "golden rod", cost_pc: 50000 },
       is_plant: false,
+    })
+  }
+  for (const id of Object.keys(plant_defs)) {
+    entries.push({
+      id,
+      def: plant_defs[id],
+      is_plant: true,
     })
   }
   return entries
