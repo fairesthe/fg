@@ -869,13 +869,13 @@ function get_all_shop_entries() {
   if (!state.has_rod) {
     entries.push({
       id: "fish",
-      def: { id: "fish", name: "fishing rod", cost_pc: 100 },
+      def: { id: "fish", name: "fisher", cost_pc: 100 },
       is_plant: false,
     })
   } else if (!state.has_golden_rod) {
     entries.push({
       id: "golden_rod",
-      def: { id: "golden_rod", name: "golden rod", cost_pc: 50000 },
+      def: { id: "golden_rod", name: "golden fisher", cost_pc: 50000 },
       is_plant: false,
     })
   }

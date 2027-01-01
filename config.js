@@ -256,10 +256,10 @@ export function bump_coin(coin_id, scale = 1.4, gain = 0) {
 }
 
 export const toolbar_slots = [
-  { id: "till", key: "1", is_block: false, name: "till" },
-  { id: "dig", key: "2", is_block: false, name: "dig" },
+  { id: "till", key: "1", is_block: false, name: "harvester" },
+  { id: "dig", key: "2", is_block: false, name: "digger" },
   { id: "camera", key: "3", is_block: false, name: "camera" },
-  { id: "fish", key: null, is_block: false, name: "fish" },
+  { id: "fish", key: null, is_block: false, name: "fisher" },
   { id: "clover", key: null, is_block: true, name: "fishcoin clover seed" },
   { id: "grasstop", key: null, is_block: true, name: "grass top" },
   { id: "dirt", key: null, is_block: true, name: "soil" },

@@ -8,10 +8,10 @@ Click a tool, item, or tile on the left and click on the garden to use it.
 
 It's easy to garden.
 
-1. Till ground
+1. Till ground with the harvester
 2. Plant seed
-3. Harvest coins
-4. Get more seeds
+3. Harvest coin
+4. Get more seed
 5. Repeat
 
 [pgbrk]

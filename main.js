@@ -1100,7 +1100,7 @@ async function start() {
   }
 
   const dig_block_at = (hit) => {
-    if (hit.is_water || hit.y <= min_y) return
+    if (hit.is_water || hit.block_type === "water" || hit.y <= min_y) return
     if (state.spawn_hole_key && `${hit.col},${hit.row},${hit.y}` === state.spawn_hole_key) return
     if (is_plant_type(hit.block_type) && harvest_plant_at(hit.col, hit.row, hit.y, false)) {
       return
