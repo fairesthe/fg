@@ -1697,5 +1697,16 @@ async function load_version() {
   }
 }
 
+// --------------------
+// controls minimize toggle
+const controls_panel = document.querySelector(".controls")
+const controls_toggle = document.getElementById("controls_toggle")
+if (controls_panel && controls_toggle) {
+  controls_toggle.addEventListener("click", () => {
+    const is_min = controls_panel.classList.toggle("minimized")
+    controls_toggle.textContent = is_min ? "+" : "-"
+  })
+}
+
 load_version()
 start()

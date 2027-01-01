@@ -73,6 +73,39 @@
       align-items: center;
     }
 
+    .controls_header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .controls_body {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+
+    .controls.minimized .controls_body {
+      display: none;
+    }
+
+    .controls_toggle {
+      font-family: "BetterPixels", monospace;
+      font-size: 16px;
+      line-height: 1;
+      padding: 1px 5px;
+      border: 1px solid rgba(255, 255, 255, 0.25);
+      border-radius: 3px;
+      background: rgba(35, 35, 35, 0.9);
+      color: #ddd;
+      cursor: pointer;
+    }
+
+    .controls_toggle:hover {
+      background: rgba(55, 55, 55, 0.95);
+    }
+
     .version_label {
       color: #aaa;
       font-size: 16px;
@@ -164,18 +197,23 @@
 <body>
   <main>
     <canvas id="game" width="400" height="250"></canvas>
-    <div class="controls">
-      <div id="version_label" class="version_label"></div>
-      <div class="controls_row">
-        <label>
-          pixel size
-          <input id="pixel_size" type="range" min="1" max="6" step="1" value="3">
-          <span id="pixel_size_label">3x</span>
-        </label>
+    <div class="controls minimized">
+      <div class="controls_header">
+        <div id="version_label" class="version_label"></div>
+        <button id="controls_toggle" class="controls_toggle" type="button">+</button>
       </div>
-      <button id="copy_perf_btn" class="perf_btn" type="button">copy report</button>
-      <button id="save_btn" class="perf_btn" type="button">save</button>
-      <button id="reset_save_btn" class="perf_btn" type="button">reset save</button>
+      <div class="controls_body">
+        <div class="controls_row">
+          <label>
+            pixel size
+            <input id="pixel_size" type="range" min="1" max="6" step="1" value="3">
+            <span id="pixel_size_label">3x</span>
+          </label>
+        </div>
+        <button id="copy_perf_btn" class="perf_btn" type="button">copy report</button>
+        <button id="save_btn" class="perf_btn" type="button">save</button>
+        <button id="reset_save_btn" class="perf_btn" type="button">reset save</button>
+      </div>
     </div>
     <div id="sign_modal" class="sign_modal hidden">
       <div class="sign_box">
