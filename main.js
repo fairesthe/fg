@@ -47,7 +47,7 @@ import {
   pick_coin_counter,
   set_bitmap_font,
 } from "./ui.js"
-import { toggle_fishing_cast } from "./fishing.js"
+import { reset_fishing_physics, toggle_fishing_cast } from "./fishing.js"
 import { render, request_render } from "./render.js"
 import { clear_voxel_cache, get_base_level, get_clover_info, get_clover_luck_bonus, has_natural_rock, is_plant_type, is_solid, pick_plant, pick_tile, pick_water_tile, tile_to_screen } from "./world.js"
 
@@ -590,6 +590,7 @@ async function start() {
 
   window.addEventListener("blur", () => {
     pan_keys.clear()
+    reset_fishing_physics()
   })
 
   window.addEventListener("keydown", (e) => {
@@ -1536,7 +1537,7 @@ async function start() {
     clear_hold_timer()
     if (!state.hover_tile && !state.mouse_pos && !state.toolbar_hover && !state.hovering_spawn_sign && !state.hovered_sign_key && !state.hovered_hole_key && !state.hovered_coin_id && !state.guide_hover && !state.bag_hover) return
     state.hover_tile = null
-    state.mouse_pos = null
+    if (state.selected_slot !== "fish") state.mouse_pos = null
     state.toolbar_hover = false
     state.hovered_slot_id = null
     state.hovered_coin_id = null

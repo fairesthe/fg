@@ -392,9 +392,18 @@ function draw_fish_shadow(cast) {
   ctx.save()
   ctx.globalAlpha = fade * 0.55
   ctx.fillStyle = "#081420"
-  ctx.fillRect(fx - 4 + Math.round(Math.sin(t) * 1.1), fy - 1, 8, 1)
-  ctx.fillRect(fx - 6 + Math.round(Math.sin(t + 1.4) * 1.2), fy, 12, 1)
-  ctx.fillRect(fx - 4 + Math.round(Math.sin(t + 2.8) * 1.1), fy + 1, 8, 1)
+  const rows = [
+    { x: fx - 4 + Math.round(Math.sin(t) * 1.1), y: fy - 1, w: 8 },
+    { x: fx - 6 + Math.round(Math.sin(t + 1.4) * 1.2), y: fy, w: 12 },
+    { x: fx - 4 + Math.round(Math.sin(t + 2.8) * 1.1), y: fy + 1, w: 8 },
+  ]
+  for (const r of rows) {
+    for (let px = r.x; px < r.x + r.w; px++) {
+      if (is_screen_point_water(px, r.y)) {
+        ctx.fillRect(px, r.y, 1, 1)
+      }
+    }
+  }
   ctx.restore()
 }
 
@@ -527,6 +536,14 @@ export function toggle_fishing_cast(mx, my) {
   cast.spook_score = 0
   cast.last_mx = mx
   cast.last_my = my
+}
+
+export function reset_fishing_physics() {
+  state.fishing_cast.spook_score = 0
+  for (const n of state.fishing_nodes) {
+    n.ox = n.x
+    n.oy = n.y
+  }
 }
 
 export function update_and_draw_fishing(dt) {
