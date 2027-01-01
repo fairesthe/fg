@@ -1844,15 +1844,43 @@ async function start() {
 // version label
 async function load_version() {
   const el = document.getElementById("version_label")
-  if (!el) return
-  try {
-    const res = await fetch("./readme.md", { cache: "no-store" })
-    if (!res.ok) return
-    const text = await res.text()
+  const list_el = document.getElementById("changelog_list")
+  const repo = "fairesthe/fg"
+  const [readme_r, count_r, log_r] = await Promise.allSettled([
+    fetch("./readme.md", { cache: "no-store" }),
+    fetch(`https://api.github.com/repos/${repo}/commits?per_page=1`),
+    fetch(`https://api.github.com/repos/${repo}/commits?per_page=5`),
+  ])
+  let base_ver = ""
+  if (readme_r.status === "fulfilled" && readme_r.value.ok) {
+    const text = await readme_r.value.text()
     const match = text.match(/^version:\s*(.+)$/im)
-    if (match) el.textContent = match[1].trim()
-  } catch (err) {
-    console.warn("version load failed", err)
+    if (match) base_ver = match[1].trim()
+  }
+  let commit_num = NaN
+  if (count_r.status === "fulfilled" && count_r.value.ok) {
+    const link = count_r.value.headers.get("Link") || ""
+    const m = link.match(/[?&]page=(\d+)>;\s*rel="last"/)
+    if (m) commit_num = parseInt(m[1], 10)
+  }
+  if (el) {
+    if (base_ver && !Number.isNaN(commit_num)) el.textContent = `${base_ver} (alpha ${commit_num})`
+    else if (base_ver) el.textContent = base_ver
+    else if (!Number.isNaN(commit_num)) el.textContent = `alpha ${commit_num}`
+  }
+  if (list_el && log_r.status === "fulfilled" && log_r.value.ok) {
+    const commits = await log_r.value.json()
+    if (Array.isArray(commits)) {
+      const total = !Number.isNaN(commit_num) ? commit_num : commits.length
+      list_el.innerHTML = ""
+      commits.forEach((c, i) => {
+        const msg = (c.commit && c.commit.message ? c.commit.message : "").split("\n")[0]
+        const row = document.createElement("div")
+        row.className = "changelog_item"
+        row.textContent = `alpha ${total - i} ${msg}`
+        list_el.appendChild(row)
+      })
+    }
   }
 }
 
