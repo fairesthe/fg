@@ -54,7 +54,18 @@ function point_in_diamond(px, py, cx, top_y) {
 function is_screen_point_water(mx, my) {
   const bounds = get_visible_bounds()
   const mid_level = Math.floor(height_levels / 2)
-  const water_dip = Math.round(step_px * 0.45)
+  // check moved/placed water blocks first
+  for (const [key, type] of state.placed_voxels) {
+    if (type !== "water") continue
+    const [col, row, y] = key.split(",").map(Number)
+    const pos = tile_to_screen(col, row)
+    const lift = (y - mid_level) * step_px
+    const draw_x = Math.round(pos.x - sprite_pad_x - state.cam_x)
+    const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y)
+    const cx = draw_x + sprite_pad_x + half_tile_w
+    const top_y = draw_y + 3
+    if (point_in_diamond(mx, my, cx, top_y)) return true
+  }
   for (let row = bounds.end_row; row >= bounds.start_row; row--) {
     for (let col = bounds.end_col; col >= bounds.start_col; col--) {
       const base = get_base_level(col, row)
@@ -63,7 +74,7 @@ function is_screen_point_water(mx, my) {
       const pos = tile_to_screen(col, row)
       const lift = (water_level - mid_level) * step_px
       const draw_x = Math.round(pos.x - sprite_pad_x - state.cam_x)
-      const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y + water_dip)
+      const draw_y = Math.round(pos.y - sprite_pad_y - lift - state.cam_y)
       const cx = draw_x + sprite_pad_x + half_tile_w
       const top_y = draw_y + 3
       if (point_in_diamond(mx, my, cx, top_y)) return true

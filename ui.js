@@ -443,7 +443,7 @@ function draw_plant_tooltip(plant_key, anchor_x, anchor_y) {
   name_parts.push(get_pixel_text_sprite(base_name, 16, "#ffffff"))
   const name_w = name_parts.reduce((acc, s, idx) => acc + s.width + (idx > 0 ? 3 : 0), 0)
 
-  const show_boost = buffs.speed_mult >= 1.05
+  const show_boost = info.stage < 3 && buffs.speed_mult >= 1.05
   const boost_sprite = show_boost ? get_pixel_text_sprite(`${buffs.speed_mult.toFixed(1)}x`, 16, "#9a9a9a") : null
   const boost_img = show_boost ? get_trimmed_sprite(icons.boost) : null
   const boost_w = show_boost ? (boost_img ? boost_img.width + 2 : 0) + boost_sprite.width : 0
