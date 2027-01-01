@@ -54,11 +54,16 @@ export function get_toolbar_layout() {
   return { x, y, total_w, total_h, slot_size, gap, step, pad, visible }
 }
 
-const outlined_icon_cache = new Map()
+const outlined_icon_cache = new WeakMap()
 
 function get_outlined_icon_sprite(icon, draw_w, draw_h, outline_color) {
-  const key = `${icon.src || "canvas"}|${draw_w}x${draw_h}|${outline_color}`
-  const cached = outlined_icon_cache.get(key)
+  let by_key = outlined_icon_cache.get(icon)
+  if (!by_key) {
+    by_key = new Map()
+    outlined_icon_cache.set(icon, by_key)
+  }
+  const key = `${draw_w}x${draw_h}|${outline_color}`
+  const cached = by_key.get(key)
   if (cached) return cached
 
   const off = document.createElement("canvas")
@@ -86,7 +91,7 @@ function get_outlined_icon_sprite(icon, draw_w, draw_h, outline_color) {
   octx.drawImage(icon_outline_canvas, 1, 2, draw_w, draw_h)
   octx.drawImage(icon, 1, 1, draw_w, draw_h)
 
-  outlined_icon_cache.set(key, off)
+  by_key.set(key, off)
   return off
 }
 

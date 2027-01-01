@@ -947,6 +947,7 @@ async function start() {
       if (ty > max_y) return
       if (is_solid(hit.col, hit.row, ty)) return
       const tkey = `${hit.col},${hit.row},${ty}`
+      if (state.plants.has(tkey)) return
       // keep removed_voxels intact so harvesting doesnt restore dug terrain
       state.placed_voxels.set(tkey, block_type)
       clear_voxel_cache()
