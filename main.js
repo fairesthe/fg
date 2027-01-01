@@ -1845,11 +1845,10 @@ async function start() {
 async function load_version() {
   const el = document.getElementById("version_label")
   const list_el = document.getElementById("changelog_list")
-  const repo = "fairesthe/fg"
-  const [readme_r, count_r, log_r] = await Promise.allSettled([
+  const [readme_r, ver_r, log_r] = await Promise.allSettled([
     fetch("./readme.md", { cache: "no-store" }),
-    fetch(`https://api.github.com/repos/${repo}/commits?per_page=1`),
-    fetch(`https://api.github.com/repos/${repo}/commits?per_page=5`),
+    fetch("./assets/text/version.txt", { cache: "no-store" }),
+    fetch("./assets/text/changelog.txt", { cache: "no-store" }),
   ])
   let base_ver = ""
   if (readme_r.status === "fulfilled" && readme_r.value.ok) {
@@ -1857,30 +1856,26 @@ async function load_version() {
     const match = text.match(/^version:\s*(.+)$/im)
     if (match) base_ver = match[1].trim()
   }
-  let commit_num = NaN
-  if (count_r.status === "fulfilled" && count_r.value.ok) {
-    const link = count_r.value.headers.get("Link") || ""
-    const m = link.match(/[?&]page=(\d+)>;\s*rel="last"/)
-    if (m) commit_num = parseInt(m[1], 10)
-  }
+  const commit_num =
+    ver_r.status === "fulfilled" && ver_r.value.ok
+      ? parseInt((await ver_r.value.text()).trim(), 10)
+      : NaN
   if (el) {
     if (base_ver && !Number.isNaN(commit_num)) el.textContent = `${base_ver} (alpha ${commit_num})`
     else if (base_ver) el.textContent = base_ver
     else if (!Number.isNaN(commit_num)) el.textContent = `alpha ${commit_num}`
   }
   if (list_el && log_r.status === "fulfilled" && log_r.value.ok) {
-    const commits = await log_r.value.json()
-    if (Array.isArray(commits)) {
-      const total = !Number.isNaN(commit_num) ? commit_num : commits.length
-      list_el.innerHTML = ""
-      commits.forEach((c, i) => {
-        const msg = (c.commit && c.commit.message ? c.commit.message : "").split("\n")[0]
-        const row = document.createElement("div")
-        row.className = "changelog_item"
-        row.textContent = `alpha ${total - i} ${msg}`
-        list_el.appendChild(row)
-      })
-    }
+    const lines = (await log_r.value.text()).split(/\r?\n/).filter((l) => l.trim().length > 0)
+    const total = !Number.isNaN(commit_num) ? commit_num : lines.length
+    list_el.innerHTML = ""
+    lines.slice(0, 5).forEach((line, i) => {
+      const msg = line.replace(/^\S+\s+\S+\s+/, "")
+      const row = document.createElement("div")
+      row.className = "changelog_item"
+      row.textContent = `alpha ${total - i} ${msg}`
+      list_el.appendChild(row)
+    })
   }
 }
 

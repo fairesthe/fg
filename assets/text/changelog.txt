@@ -1,0 +1,25 @@
+head 2027-01-01 added version log and commit-msg hook
+7218ff0 2027-01-01 have the rod harvest instead of dig when hooked onto fully grown plants
+f7040d3 2027-01-01 added version log via github api
+e0338a8 2027-01-01 feat: add fishing interactions for the mysterious hole and mature plants
+0abd315 2027-01-01 update guide and add new tulip colors
+bd4c4ec 2027-01-01 fertilizer buff (8hrs)
+0fe4b0b 2027-01-01 fix camera offset in fishing splashes and increase camera pan speed
+cc37eea 2027-01-01 small fishing bugfixes
+dd73211 2027-01-01 bake font & adjust guide
+ef43666 2027-01-01 adjust item names & water dig bugfix
+b2ccb42 2027-01-01 shop ui bug + maybe fix seed plant misses?
+58b3ea0 2027-01-01 ui polish + fishing in moved water
+485b105 2027-01-01 fixed floating plants
+e0061e2 2027-01-01 fix water buff + add build height
+0f0cd9b 2027-01-01 adjust store, fish loot, and add moving water
+93aeaf1 2027-01-01 update pc return
+83ad4d2 2027-01-01 minimize widget
+998103b 2027-01-01 add version # in top left
+6e21bd3 2027-01-01 fix saving and hole protection
+da89427 2027-01-01 lilypad fix
+5bd3e80 2027-01-01 add version into the guide
+e07000f 2027-01-01 alpha release
+20e43cb 2026-12-31 almost ready for alpha release
+fbbf687 2026-12-30 big refactor
+fcc9c11 2026-12-30 first commit
