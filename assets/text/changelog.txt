@@ -1,4 +1,5 @@
-head 2027-01-01 added version log and commit-msg hook
+18db209 2027-01-01 update readme for new versioning git info
+c42c431 2027-01-01 added version log and commit-msg hook
 7218ff0 2027-01-01 have the rod harvest instead of dig when hooked onto fully grown plants
 f7040d3 2027-01-01 added version log via github api
 e0338a8 2027-01-01 feat: add fishing interactions for the mysterious hole and mature plants

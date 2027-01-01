@@ -18,15 +18,15 @@ then open `http://localhost:8000`
 
 the top-left widget reads `readme.md`, `assets/text/version.txt`, and `assets/text/changelog.txt` so players can always see which build they're on.
 
-both `.txt` files are updated automatically by `.git/hooks/commit-msg` on every commit (and staged right into that commit, including the new commit message):
+both `.txt` files are updated automatically by `.git/hooks/post-commit` on every commit (amends the commit once with `SKIP_CHANGELOG_HOOK=1` so the new commit message is included and nothing is left staged):
 
 ```sh
-echo $(($(git rev-list --count HEAD) + 1)) > assets/text/version.txt
-msg=$(grep -v '^#' "$1" | sed '/^[[:space:]]*$/d' | head -n 1)
-today=$(date +%Y-%m-%d)
-{
-  printf "head %s %s\n" "$today" "$msg"
-  git log --pretty=format:"%h %ad %s" --date=short
-} > assets/text/changelog.txt
+#!/bin/sh
+if [ "$SKIP_CHANGELOG_HOOK" = "1" ]; then
+  exit 0
+fi
+git rev-list --count HEAD > assets/text/version.txt
+git log --pretty=format:"%h %ad %s" --date=short > assets/text/changelog.txt
 git add assets/text/version.txt assets/text/changelog.txt
+SKIP_CHANGELOG_HOOK=1 git commit --amend --no-edit --no-verify
 ```
