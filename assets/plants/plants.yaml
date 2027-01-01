@@ -24,7 +24,7 @@ grow_boosts:
 
 fertilize:
   max_stacks: 8
-  duration_seconds: 300
+  duration_seconds: 28800
 
 plants:
   clover:

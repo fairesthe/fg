@@ -12,6 +12,7 @@
 - little guy who waters the plants
 - cat
 - aquarium for caught fish that digs up stuff
+- different fish in different bodies of water (altitude/depth/pond)
 - sound effects
 - music (somehow situational - maybe different sliders for weather and day/night cycle (interactive))
 - snail
