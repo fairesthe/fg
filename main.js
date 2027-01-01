@@ -1124,6 +1124,11 @@ async function start() {
     state.tilled_voxels.delete(key)
     state.plants.delete(key)
     if (key === state.hovered_plant_key) state.hovered_plant_key = null
+    const above_key = `${hit.col},${hit.row},${hit.y + 1}`
+    const above_plant = state.plants.get(above_key)
+    if (above_plant) {
+      dig_block_at({ col: hit.col, row: hit.row, y: hit.y + 1, block_type: above_plant.type, is_water: false })
+    }
     state.world_dirty = true
     if (hit.block_type === "grass") {
       state.inventory.dirt++

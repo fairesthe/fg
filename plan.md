@@ -7,16 +7,15 @@
 - pre-built structures that can spawn around the map
 - different biomes - a chance per wallet
 - day/night cycle tied to real time
-- a boat that comes in with special seed
 - weather and seasonal interactions
-- bait in the shop
 - watering can
 - little guy who waters the plants
 - cat
 - aquarium for caught fish that digs up stuff
 - sound effects
 - music (somehow situational - maybe different sliders for weather and day/night cycle (interactive))
-
+- snail
+- more decor blocks: fences,
 
 ## Terminology:
 
