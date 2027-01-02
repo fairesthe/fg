@@ -505,9 +505,9 @@ export function pick_tile(mx, my) {
         const face = get_hit_face(mx, my, cx, top_y, draw_y, top_exposed)
         if (face) {
           const block_type = get_voxel_type(col, row, y)
-          if (is_plant_type(block_type) && state.selected_slot !== "dig") {
+          if (is_plant_type(block_type)) {
             const info = get_clover_info(`${col},${row},${y}`)
-            // pass straight through growing plants so tiles behind them stay easy to target
+            // always pass through plants for dig (dig uses pick_plant hitbox) and growing plants for till
             if (state.selected_slot !== "till" || info.stage < 3) continue
           }
           return {

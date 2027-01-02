@@ -16,7 +16,7 @@ clover_luck:
   min_clovers: 10
   sqrt_scale: 0.03
   free_count: 20
-  step_pc: 0.25
+  step_pc: 0.5
 
 grow_boosts:
   water: 1.25

@@ -1355,7 +1355,8 @@ async function start() {
           shop_hold_timer = setTimeout(() => {
             shop_hold_timer = null
             shop_repeat_timer = setInterval(() => {
-              if (!buy_shop_item(item)) clear_shop_hold()
+              const live = get_shop_layout().items.find((i) => i.id === item.id) || item
+              if (!buy_shop_item(live)) clear_shop_hold()
             }, 80)
           }, 450)
         }
@@ -1546,18 +1547,18 @@ async function start() {
     update_cursor()
 
     const slot = toolbar_slots.find((s) => s.id === state.selected_slot)
-      if (e.button === 0 && slot && slot.is_block && slot.id !== "move" && !is_plant_type(slot.id)) {
-        hold_timer = setTimeout(() => {
-          hold_timer = null
-          if (!is_down || moved) return
-          const hit = pick_tile(pos.x, pos.y)
-          if (hit) {
-            hold_broke = true
-            dig_block_at(hit)
-          }
-        }, hold_break_ms)
-      }
-    })
+    if (e.button === 0 && slot && slot.is_block && slot.id !== "move" && !is_plant_type(slot.id)) {
+      hold_timer = setTimeout(() => {
+        hold_timer = null
+        if (!is_down || moved) return
+        const hit = pick_tile(pos.x, pos.y)
+        if (hit) {
+          hold_broke = true
+          dig_block_at(hit)
+        }
+      }, hold_break_ms)
+    }
+  })
 
   canvas.addEventListener("mouseleave", () => {
     clear_hold_timer()
@@ -1861,6 +1862,15 @@ async function start() {
     if (!state.selected_slot) return
 
     if (state.selected_slot === "dig") {
+      const pkey = pick_plant(pos.x, pos.y)
+      if (pkey) {
+        const plant = state.plants.get(pkey)
+        if (plant) {
+          const [pc, pr, py] = pkey.split(",").map(Number)
+          dig_block_at({ col: pc, row: pr, y: py, block_type: plant.type, is_water: false })
+          return
+        }
+      }
       dig_block_at(hit)
     } else if (state.selected_slot === "till") {
       till_block_at(hit)

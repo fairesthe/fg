@@ -219,6 +219,7 @@ function draw_tile(target_ctx, img, col, row, y, is_water = false, is_grass = fa
   if (
     !is_water &&
     state.selected_slot === "dig" &&
+    !state.hovered_plant_key &&
     state.hover_tile &&
     state.hover_tile.col === col &&
     state.hover_tile.row === row &&
@@ -231,22 +232,25 @@ function draw_tile(target_ctx, img, col, row, y, is_water = false, is_grass = fa
     target_ctx.restore()
   }
 
+  // shadow cast from floating blocks directly above (up to 8 high), including onto water
+  const shadow_y_off = is_water ? 3 + Math.round(step_px * 0.45) : 3
+  if (!skip_lighting) {
+    for (let dy = is_water ? 1 : 2; dy <= 8; dy++) {
+      if (!is_opaque(col, row, y + dy)) continue
+      const shade = Math.max(0.14, 0.36 - (dy - 2) * 0.035)
+      target_ctx.save()
+      target_ctx.globalAlpha = shade
+      target_ctx.drawImage(get_shadow_diamond(), draw_x + sprite_pad_x, draw_y + shadow_y_off)
+      target_ctx.restore()
+      break
+    }
+  }
+
   if (is_water || skip_lighting) return
 
   // only shade exposed top faces
   const top_exposed = !is_opaque(col, row, y + 1)
   if (!top_exposed) return
-
-  // shadow cast from floating blocks directly above (up to 8 high)
-  for (let dy = 2; dy <= 8; dy++) {
-    if (!is_opaque(col, row, y + dy)) continue
-    const shade = Math.max(0.14, 0.36 - (dy - 2) * 0.035)
-    target_ctx.save()
-    target_ctx.globalAlpha = shade
-    target_ctx.drawImage(get_shadow_diamond(), draw_x + sprite_pad_x, draw_y + 3)
-    target_ctx.restore()
-    break
-  }
 
   const is_odd = Math.abs(row % 2) === 1
   const dx = is_odd ? 0 : -1
@@ -695,6 +699,39 @@ export function render(skip_gui = false) {
   }
   ctx.drawImage(world_canvas, 0, 0)
   // draw particles on top of the cached world so they dont force full redraws
+  // ghost preview when carrying water or a plant in the moving box, or planting a seed
+  if (
+    state.selected_slot &&
+    is_plant_type(state.selected_slot) &&
+    state.hover_tile &&
+    !state.hover_tile.is_water &&
+    state.hover_tile.face === "top" &&
+    !state.hole_open &&
+    !state.guide_open &&
+    !state.bag_open &&
+    !state.editing_sign_key &&
+    (state.inventory[state.selected_slot] || 0) > 0 &&
+    get_voxel_type(state.hover_tile.col, state.hover_tile.row, state.hover_tile.y) === "dirt" &&
+    !is_solid(state.hover_tile.col, state.hover_tile.row, state.hover_tile.y + 1)
+  ) {
+    const imgs = state.plant_imgs[state.selected_slot]
+    const pimg = imgs ? imgs.stages[0] : null
+    if (pimg) {
+      const hit = state.hover_tile
+      const pos = tile_to_screen(hit.col, hit.row)
+      const mid_level = Math.floor(height_levels / 2)
+      const lift = (hit.y - mid_level) * step_px
+      const cx = pos.x + half_tile_w - state.cam_x
+      const soil_top_y = pos.y - sprite_pad_y - lift - state.cam_y + 3
+      const px = Math.round(cx - pimg.width / 2)
+      const py = Math.round(soil_top_y - pimg.height + half_tile_h)
+      ctx.save()
+      ctx.globalAlpha = 0.45 + Math.sin(performance.now() * 0.006) * 0.06
+      ctx.drawImage(pimg, px, py)
+      ctx.restore()
+    }
+  }
+
   // ghost preview when carrying water or a plant in the moving box
   if (
     state.moving_plant &&
