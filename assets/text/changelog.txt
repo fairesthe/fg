@@ -1,4 +1,5 @@
-b8794b6 2027-01-02 better ui for dig/place
+e072200 2027-01-02 feat: add grasstop placement overlay and ghost rendering
+f3cc012 2027-01-02 better ui for dig/place
 d8ac6c0 2027-01-01 update readme for new versioning git info
 c42c431 2027-01-01 added version log and commit-msg hook
 7218ff0 2027-01-01 have the rod harvest instead of dig when hooked onto fully grown plants

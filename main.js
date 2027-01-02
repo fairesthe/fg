@@ -1535,7 +1535,7 @@ async function start() {
     update_cursor()
 
     const slot = toolbar_slots.find((s) => s.id === state.selected_slot)
-    if (e.button === 0 && slot && slot.is_block) {
+    if (e.button === 0 && slot && slot.is_block && slot.id !== "move") {
       hold_timer = setTimeout(() => {
         hold_timer = null
         if (!is_down || moved) return

@@ -201,6 +201,22 @@ function draw_tile(target_ctx, img, col, row, y, is_water = false, is_grass = fa
 
   if (
     !is_water &&
+    state.selected_slot === "grasstop" &&
+    state.hover_tile &&
+    state.hover_tile.col === col &&
+    state.hover_tile.row === row &&
+    state.hover_tile.y === y &&
+    state.tile_img &&
+    get_voxel_type(col, row, y) === "dirt"
+  ) {
+    target_ctx.save()
+    target_ctx.globalAlpha = 0.45 + Math.sin(performance.now() * 0.006) * 0.06
+    target_ctx.drawImage(state.tile_img, draw_x, draw_y)
+    target_ctx.restore()
+  }
+
+  if (
+    !is_water &&
     state.selected_slot === "dig" &&
     state.hover_tile &&
     state.hover_tile.col === col &&
@@ -498,11 +514,11 @@ export function render(skip_gui = false) {
     golden_wood: state.golden_wood_img,
     rock: state.rock_img,
     sign: state.sign_img,
+    grasstop: state.tile_img,
   }
   if (
     state.selected_slot &&
     state.hover_tile &&
-    !state.hover_tile.is_water &&
     !state.hole_open &&
     !state.guide_open &&
     !state.bag_open &&
@@ -516,16 +532,22 @@ export function render(skip_gui = false) {
     let tc = hit.col
     let tr = hit.row
     let ty = hit.y
-    if (hit.face === "top") ty = hit.y + 1
-    else if (hit.face === "left") {
-      tc = hit.col + dx
-      tr = hit.row + 1
-    } else if (hit.face === "right") {
-      tc = hit.col + dx + 1
-      tr = hit.row + 1
-    }
-    if (!is_solid(tc, tr, ty)) {
-      ghost_target = { col: tc, row: tr, y: ty, img: ghost_map[state.selected_slot] }
+    if (state.selected_slot === "grasstop") {
+      if (!hit.is_water && get_voxel_type(hit.col, hit.row, hit.y) === "dirt") {
+        ghost_target = { col: hit.col, row: hit.row, y: hit.y, img: state.tile_img, overlay: true }
+      }
+    } else {
+      if (hit.face === "top") ty = hit.y + 1
+      else if (hit.face === "left") {
+        tc = hit.col + dx
+        tr = hit.row + 1
+      } else if (hit.face === "right") {
+        tc = hit.col + dx + 1
+        tr = hit.row + 1
+      }
+      if (!is_solid(tc, tr, ty)) {
+        ghost_target = { col: tc, row: tr, y: ty, img: ghost_map[state.selected_slot] }
+      }
     }
   }
   const ghost_alpha = ghost_target ? 0.45 + Math.sin(performance.now() * 0.006) * 0.06 : 0
@@ -555,9 +577,15 @@ export function render(skip_gui = false) {
         for (let y = min_y; y <= top_limit; y++) {
           if (is_water_base && y === water_level && !is_solid(col, row, y)) {
             draw_tile(world_ctx, state.water_img || state.tile_img, col, row, y, true)
+            if (ghost_target && ghost_target.col === col && ghost_target.row === row && ghost_target.y === y) {
+              world_ctx.save()
+              world_ctx.globalAlpha = ghost_alpha
+              draw_tile(world_ctx, ghost_target.img, col, row, y, false, false, true)
+              world_ctx.restore()
+            }
             continue
           }
-          if (ghost_target && ghost_target.col === col && ghost_target.row === row && ghost_target.y === y) {
+          if (ghost_target && !ghost_target.overlay && ghost_target.col === col && ghost_target.row === row && ghost_target.y === y) {
             world_ctx.save()
             world_ctx.globalAlpha = ghost_alpha
             draw_tile(world_ctx, ghost_target.img, col, row, y, false, false, true)
