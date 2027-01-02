@@ -3,9 +3,9 @@ stage_split:
   1_to_2: 0.55
   2_to_3: 0.25
 
-reward_range:
+reward_range: # only goes +% of reward_pc
   fishcoin: 0.40
-  plantcoin: 0.25
+  plantcoin: 0.3
 
 mythic:
   chance: 0.001
@@ -17,7 +17,7 @@ clover_luck:
   sqrt_scale: 0.05
 
 grow_boosts:
-  water: 1.5
+  water: 1.25
   luck: 2.0 # max +% cap
   mythic: 2.0 # max +% cap
   fertilize: 3.0 # max +% cap
@@ -32,16 +32,16 @@ plants:
     seed_name: fishcoin clover seed
     cost_pc: 10
     reward_fc: 15
-    reward_pc: 12
-    grow_seconds: 8
+    reward_pc: 11
+    grow_seconds: 10
     multi_harvest: false
 
   tulip:
     name: fishcoin tulip
     seed_name: fishcoin tulip seed
     cost_pc: 25
-    reward_fc: 100
-    reward_pc: 45
+    reward_fc: 75
+    reward_pc: 48
     grow_seconds: 90
     multi_harvest: false
 
@@ -49,35 +49,35 @@ plants:
     name: fishcoin carrot
     seed_name: fishcoin carrot seed
     cost_pc: 60
-    reward_fc: 300
-    reward_pc: 130
-    grow_seconds: 360
+    reward_fc: 280
+    reward_pc: 145
+    grow_seconds: 300
     multi_harvest: false
 
   watermelon:
     name: fishcoin watermelon
     seed_name: fishcoin watermelon seed
     cost_pc: 300
-    reward_fc: 1000
-    reward_pc: 340
-    grow_seconds: 2400
+    reward_fc: 1800
+    reward_pc: 550
+    grow_seconds: 1800
     multi_harvest: true
 
   pumpkin:
     name: fishcoin pumpkin
     seed_name: fishcoin pumpkin seed
     cost_pc: 2500
-    reward_fc: 14000
-    reward_pc: 1900
-    grow_seconds: 14400
+    reward_fc: 18000
+    reward_pc: 3600
+    grow_seconds: 10800
     multi_harvest: true
 
   tree:
     name: fishcoin tree
     seed_name: fishcoin tree seed
     cost_pc: 30000
-    reward_fc: 200000
-    reward_pc: 25000
+    reward_fc: 220000
+    reward_pc: 32000
     grow_seconds: 43200
     multi_harvest: true
 

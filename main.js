@@ -836,7 +836,7 @@ async function start() {
   const refresh_hover = () => {
     if (!state.mouse_pos) return
     const next_hit = pick_tile(state.mouse_pos.x, state.mouse_pos.y)
-    state.hover_tile = next_hit ? { col: next_hit.col, row: next_hit.row, y: next_hit.y } : null
+    state.hover_tile = next_hit ? { col: next_hit.col, row: next_hit.row, y: next_hit.y, face: next_hit.face, is_water: next_hit.is_water } : null
     const key = next_hit ? `${next_hit.col},${next_hit.row},${next_hit.y}` : null
     state.hovered_sign_key = next_hit && next_hit.block_type === "sign" ? key : null
     state.hovered_hole_key = next_hit && next_hit.block_type === "hole" ? key : null
@@ -1036,7 +1036,7 @@ async function start() {
       const luck = get_clover_luck()
       const is_mythic = Math.random() < mythic_config.chance * (1 + luck)
       const now = Date.now()
-      const tulip_hues = [0, 25, 55, 215, 275, 310, 335, -1]
+      const tulip_hues = [0, 25, 70, 215, 275, 310, 335, -1]
       const flower_hue = block_type === "tulip" ? tulip_hues[Math.floor(Math.random() * tulip_hues.length)] : 0
       state.plants.set(tkey, {
         type: block_type,
@@ -1733,7 +1733,7 @@ async function start() {
       return
     }
     const hit = pick_tile(state.mouse_pos.x, state.mouse_pos.y)
-    state.hover_tile = hit ? { col: hit.col, row: hit.row, y: hit.y } : null
+    state.hover_tile = hit ? { col: hit.col, row: hit.row, y: hit.y, face: hit.face, is_water: hit.is_water } : null
     const hit_key = hit ? `${hit.col},${hit.row},${hit.y}` : null
     state.hovered_sign_key = hit && hit.block_type === "sign" ? hit_key : null
     state.hovered_hole_key = hit && hit.block_type === "hole" ? hit_key : null
@@ -1811,7 +1811,7 @@ async function start() {
     const hit = pick_tile(pos.x, pos.y)
     if (grid_hidden_after_pan) {
       grid_hidden_after_pan = false
-      state.hover_tile = hit ? { col: hit.col, row: hit.row, y: hit.y } : null
+      state.hover_tile = hit ? { col: hit.col, row: hit.row, y: hit.y, face: hit.face, is_water: hit.is_water } : null
       request_render()
     }
     if (!hit || e.button !== 0) return

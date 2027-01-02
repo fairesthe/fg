@@ -331,6 +331,21 @@ export function update_coin_drops(dt) {
   }
 }
 
+const coin_drop_sprite_cache = new WeakMap()
+
+function get_12px_sprite(img) {
+  let cached = coin_drop_sprite_cache.get(img)
+  if (cached) return cached
+  const off = document.createElement("canvas")
+  off.width = 12
+  off.height = 12
+  const octx = off.getContext("2d")
+  octx.imageSmoothingEnabled = false
+  octx.drawImage(img, 0, 0, 12, 12)
+  coin_drop_sprite_cache.set(img, off)
+  return off
+}
+
 export function draw_coin_drops(target_ctx = ctx) {
   if (state.coin_drops.length === 0) return
   for (const c of state.coin_drops) {
@@ -345,6 +360,6 @@ export function draw_coin_drops(target_ctx = ctx) {
     else if (state.fish_item_imgs[c.type]) img = state.fish_item_imgs[c.type]
     else if (state.plant_imgs[c.type]) img = state.plant_imgs[c.type].seed
     if (!img) continue
-    target_ctx.drawImage(img, Math.round(c.x - 6), Math.round(c.y - 6), 12, 12)
+    target_ctx.drawImage(get_12px_sprite(img), Math.round(c.x - 6), Math.round(c.y - 6))
   }
 }

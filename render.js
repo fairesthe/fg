@@ -150,6 +150,42 @@ function draw_top_rim(target_ctx, cx, top_y, has_tl, has_tr, rim_alpha) {
   target_ctx.globalAlpha = 1
 }
 
+let shadow_diamond_canvas = null
+function get_shadow_diamond() {
+  if (shadow_diamond_canvas) return shadow_diamond_canvas
+  const w = half_tile_w * 2
+  const h = half_tile_h * 2
+  const off = document.createElement("canvas")
+  off.width = w
+  off.height = h
+  const octx = off.getContext("2d")
+  octx.fillStyle = "#000000"
+  for (let y = 0; y < h; y++) {
+    const t = Math.abs(y + 0.5 - half_tile_h) / half_tile_h
+    const span = Math.min(half_tile_w, Math.ceil(half_tile_w * (1 - t)))
+    if (span > 0) octx.fillRect(half_tile_w - span, y, span * 2, 1)
+  }
+  shadow_diamond_canvas = off
+  return off
+}
+
+const white_tint_cache = new WeakMap()
+function get_white_tint(img) {
+  let cached = white_tint_cache.get(img)
+  if (cached) return cached
+  const off = document.createElement("canvas")
+  off.width = img.width
+  off.height = img.height
+  const octx = off.getContext("2d")
+  octx.drawImage(img, 0, 0)
+  octx.globalCompositeOperation = "source-atop"
+  octx.fillStyle = "#ffffff"
+  octx.fillRect(0, 0, off.width, off.height)
+  octx.globalCompositeOperation = "source-over"
+  white_tint_cache.set(img, off)
+  return off
+}
+
 function draw_tile(target_ctx, img, col, row, y, is_water = false, is_grass = false, skip_lighting = false) {
   const pos = tile_to_screen(col, row)
   const mid_level = Math.floor(height_levels / 2)
@@ -163,11 +199,37 @@ function draw_tile(target_ctx, img, col, row, y, is_water = false, is_grass = fa
 
   target_ctx.drawImage(img, draw_x, draw_y)
 
+  if (
+    !is_water &&
+    state.selected_slot === "dig" &&
+    state.hover_tile &&
+    state.hover_tile.col === col &&
+    state.hover_tile.row === row &&
+    state.hover_tile.y === y
+  ) {
+    const pulse = 0.07 + Math.sin(performance.now() * 0.006) * 0.035
+    target_ctx.save()
+    target_ctx.globalAlpha = pulse
+    target_ctx.drawImage(get_white_tint(img), draw_x, draw_y)
+    target_ctx.restore()
+  }
+
   if (is_water || skip_lighting) return
 
   // only shade exposed top faces
   const top_exposed = !is_opaque(col, row, y + 1)
   if (!top_exposed) return
+
+  // shadow cast from floating blocks directly above (up to 8 high)
+  for (let dy = 2; dy <= 8; dy++) {
+    if (!is_opaque(col, row, y + dy)) continue
+    const shade = Math.max(0.14, 0.36 - (dy - 2) * 0.035)
+    target_ctx.save()
+    target_ctx.globalAlpha = shade
+    target_ctx.drawImage(get_shadow_diamond(), draw_x + sprite_pad_x, draw_y + 3)
+    target_ctx.restore()
+    break
+  }
 
   const is_odd = Math.abs(row % 2) === 1
   const dx = is_odd ? 0 : -1
@@ -421,7 +483,56 @@ export function render(skip_gui = false) {
     }
   }
   const mythic_hue = has_mythic_plant ? Math.floor((performance.now() * 0.18) % 360 / 15) * 15 : -1
-  const world_sig = `${Math.round(state.cam_x)},${Math.round(state.cam_y)},${hover_sign},${hover_hole},${state.hovered_plant_key || ""},${plant_stage_sig},${mythic_hue}`
+  const dig_sig =
+    state.selected_slot === "dig" && state.hover_tile
+      ? `${state.hover_tile.col},${state.hover_tile.row},${state.hover_tile.y},${Math.round((0.07 + Math.sin(performance.now() * 0.006) * 0.035) * 30)}`
+      : ""
+  // compute ghost block placement target for depth-sorted drawing
+  let ghost_target = null
+  const ghost_map = {
+    dirt: state.dirt_img,
+    sand: state.sand_img,
+    stone: state.stone_img,
+    ore: state.ore_img,
+    wood: state.wood_img,
+    golden_wood: state.golden_wood_img,
+    rock: state.rock_img,
+    sign: state.sign_img,
+  }
+  if (
+    state.selected_slot &&
+    state.hover_tile &&
+    !state.hover_tile.is_water &&
+    !state.hole_open &&
+    !state.guide_open &&
+    !state.bag_open &&
+    !state.editing_sign_key &&
+    (state.inventory[state.selected_slot] || 0) > 0 &&
+    ghost_map[state.selected_slot]
+  ) {
+    const hit = state.hover_tile
+    const is_odd = Math.abs(hit.row % 2) === 1
+    const dx = is_odd ? 0 : -1
+    let tc = hit.col
+    let tr = hit.row
+    let ty = hit.y
+    if (hit.face === "top") ty = hit.y + 1
+    else if (hit.face === "left") {
+      tc = hit.col + dx
+      tr = hit.row + 1
+    } else if (hit.face === "right") {
+      tc = hit.col + dx + 1
+      tr = hit.row + 1
+    }
+    if (!is_solid(tc, tr, ty)) {
+      ghost_target = { col: tc, row: tr, y: ty, img: ghost_map[state.selected_slot] }
+    }
+  }
+  const ghost_alpha = ghost_target ? 0.45 + Math.sin(performance.now() * 0.006) * 0.06 : 0
+  const ghost_sig = ghost_target
+    ? `${ghost_target.col},${ghost_target.row},${ghost_target.y},${state.selected_slot},${Math.round(ghost_alpha * 20)}`
+    : ""
+  const world_sig = `${Math.round(state.cam_x)},${Math.round(state.cam_y)},${hover_sign},${hover_hole},${state.hovered_plant_key || ""},${plant_stage_sig},${mythic_hue},${dig_sig},${ghost_sig}`
   const need_world_redraw =
     state.world_dirty ||
     world_sig !== state.last_world_sig
@@ -434,13 +545,23 @@ export function render(skip_gui = false) {
     for (let row = bounds.start_row; row <= bounds.end_row; row++) {
       for (let col = bounds.start_col; col <= bounds.end_col; col++) {
         const base_level = get_base_level(col, row)
-        const top_limit = get_col_max_y(col, row)
+        let top_limit = get_col_max_y(col, row)
+        if (ghost_target && ghost_target.col === col && ghost_target.row === row && ghost_target.y > top_limit) {
+          top_limit = ghost_target.y
+        }
 
         // draw solid terrain bottom to top, with water dipped slightly to show shoreline sides
         const is_water_base = base_level < water_level
         for (let y = min_y; y <= top_limit; y++) {
           if (is_water_base && y === water_level && !is_solid(col, row, y)) {
             draw_tile(world_ctx, state.water_img || state.tile_img, col, row, y, true)
+            continue
+          }
+          if (ghost_target && ghost_target.col === col && ghost_target.row === row && ghost_target.y === y) {
+            world_ctx.save()
+            world_ctx.globalAlpha = ghost_alpha
+            draw_tile(world_ctx, ghost_target.img, col, row, y, false, false, true)
+            world_ctx.restore()
             continue
           }
           if (!is_solid(col, row, y)) continue
@@ -537,6 +658,44 @@ export function render(skip_gui = false) {
   }
   ctx.drawImage(world_canvas, 0, 0)
   // draw particles on top of the cached world so they dont force full redraws
+  // ghost preview when carrying water or a plant in the moving box
+  if (
+    state.moving_plant &&
+    state.hover_tile &&
+    !state.hover_tile.is_water &&
+    state.hover_tile.face === "top" &&
+    !state.hole_open &&
+    !state.guide_open &&
+    !state.bag_open &&
+    !state.editing_sign_key
+  ) {
+    const hit = state.hover_tile
+    const ty = hit.y + 1
+    if (!is_solid(hit.col, hit.row, ty)) {
+      ctx.save()
+      ctx.globalAlpha = 0.45 + Math.sin(performance.now() * 0.006) * 0.06
+      if (state.moving_plant.kind === "water" && state.water_img) {
+        draw_tile(ctx, state.water_img, hit.col, hit.row, ty, true, false, true)
+      } else if (state.moving_plant.kind === "plant") {
+        const mp = state.moving_plant.plant
+        const stage = mp.last_stage || 0
+        const imgs = state.plant_imgs[mp.type]
+        const pimg = imgs ? imgs.stages[stage] : null
+        if (pimg) {
+          const pos = tile_to_screen(hit.col, hit.row)
+          const mid_level = Math.floor(height_levels / 2)
+          const lift = (ty - 1 - mid_level) * step_px
+          const cx = pos.x + half_tile_w - state.cam_x
+          const soil_top_y = pos.y - sprite_pad_y - lift - state.cam_y + 3
+          const px = Math.round(cx - pimg.width / 2)
+          const py = Math.round(soil_top_y - pimg.height + half_tile_h)
+          ctx.drawImage(pimg, px, py)
+        }
+      }
+      ctx.restore()
+    }
+  }
+
   if (state.particles.length > 0) {
     for (const p of state.particles) draw_particle(p, ctx)
     ctx.globalAlpha = 1
@@ -635,7 +794,8 @@ export function render(skip_gui = false) {
       state.hole_dim_alpha >= 0.99 &&
       (state.hole_typed_chars < state.hole_current_line.length || state.hole_shop_alpha < 1)
     const has_coin_gain = Object.keys(state.coin_gains).length > 0
-    if (state.particles.length > 0 || state.coin_drops.length > 0 || state.flash_alpha > 0 || fading_toolbar || bouncing_slot || bouncing_coin || fading_hole || typing_hole || has_growing_plant || has_mythic_plant || has_coin_gain || fishing_active || Boolean(state.hovered_plant_key)) {
+    const has_ghost_pulse = Boolean(state.hover_tile && (state.selected_slot || state.moving_plant))
+    if (state.particles.length > 0 || state.coin_drops.length > 0 || state.flash_alpha > 0 || fading_toolbar || bouncing_slot || bouncing_coin || fading_hole || typing_hole || has_growing_plant || has_mythic_plant || has_coin_gain || fishing_active || Boolean(state.hovered_plant_key) || has_ghost_pulse) {
       request_render()
     }
   }

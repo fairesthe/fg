@@ -63,9 +63,33 @@ export function get_hue_shifted_sprite(img, hue_deg) {
   off.height = img.height
   const octx = off.getContext("2d")
   octx.imageSmoothingEnabled = false
-  octx.filter = h === -1 ? "saturate(0) brightness(1.45)" : `hue-rotate(${h}deg) brightness(1.18) saturate(1.2)`
-  octx.drawImage(img, 0, 0)
-  octx.filter = "none"
+  if (h === 70 || h === 55 || h === -1) {
+    // direct channel remap preserves exact pixel shading from the base red tulip
+    octx.drawImage(img, 0, 0)
+    const idata = octx.getImageData(0, 0, off.width, off.height)
+    const d = idata.data
+    for (let i = 0; i < d.length; i += 4) {
+      if (d[i + 3] === 0) continue
+      const r = d[i]
+      const g = d[i + 1]
+      const b = d[i + 2]
+      if (h === -1) {
+        const v = Math.min(255, Math.round(r * 1.12 + 28))
+        d[i] = v
+        d[i + 1] = v
+        d[i + 2] = v
+      } else {
+        d[i] = Math.min(255, Math.round(r * 1.15 + 10))
+        d[i + 1] = Math.min(255, Math.round(r * 0.98 + 8))
+        d[i + 2] = Math.min(255, Math.round(b * 0.45 + g * 0.15))
+      }
+    }
+    octx.putImageData(idata, 0, 0)
+  } else {
+    octx.filter = `hue-rotate(${h}deg) brightness(1.18) saturate(1.2)`
+    octx.drawImage(img, 0, 0)
+    octx.filter = "none"
+  }
   by_hue.set(h, off)
   return off
 }
