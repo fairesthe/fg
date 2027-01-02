@@ -4,6 +4,7 @@ import {
   half_tile_w,
   height_levels,
   plant_defs,
+  clover_luck_config,
   sprite_pad_y,
   state,
   step_px,
@@ -118,7 +119,7 @@ function get_slot_icon(slot_id) {
   if (slot_id === "move") return state.move_img
   if (slot_id === "lilypad") return state.lilypad_img
   if (state.fish_item_imgs[slot_id]) return state.fish_item_imgs[slot_id]
-  if (slot_id === "till") return state.till_img
+  if (slot_id === "till") return state.has_super_till && state.super_till_img ? state.super_till_img : state.till_img
   if (slot_id === "camera") return state.camera_img
   return null
 }
@@ -286,7 +287,7 @@ function draw_toolbar_slot(slot, sx, sy, selected) {
       sx + Math.round((layout_cache_slot_size - icon_size) / 2),
       sy + Math.round((layout_cache_slot_size - icon_size) / 2),
       icon_size,
-      selected ? "#ffffff" : "#000000"
+      slot.id === "till" && state.has_super_till ? get_mythic_rainbow() : selected ? "#ffffff" : "#000000"
     )
   }
 
@@ -950,9 +951,19 @@ function get_all_shop_entries() {
     })
   }
   for (const id of Object.keys(plant_defs)) {
+    const base = plant_defs[id]
+    let cost_pc = base.cost_pc
+    if (id === "clover" && clover_luck_config.step_pc > 0) {
+      let owned = state.inventory.clover || 0
+      for (const p of state.plants.values()) {
+        if (p.type === "clover") owned++
+      }
+      const extra = Math.max(0, owned - (clover_luck_config.free_count || 0))
+      cost_pc = Math.round(base.cost_pc + extra * clover_luck_config.step_pc)
+    }
     entries.push({
       id,
-      def: plant_defs[id],
+      def: cost_pc === base.cost_pc ? base : { ...base, cost_pc },
       is_plant: true,
     })
   }

@@ -129,6 +129,8 @@ export function parse_plants_yaml(text) {
       const num = Number(v)
       if (k === "min_clovers" && !Number.isNaN(num)) clover_luck_config.min_clovers = num
       else if (k === "sqrt_scale" && !Number.isNaN(num)) clover_luck_config.sqrt_scale = num
+      else if (k === "free_count" && !Number.isNaN(num)) clover_luck_config.free_count = num
+      else if (k === "step_pc" && !Number.isNaN(num)) clover_luck_config.step_pc = num
     } else if (section === "grow_boosts" && indent === 2) {
       const num = Number(v)
       if (k === "water" && !Number.isNaN(num)) water_boost_config.mult = num
@@ -219,6 +221,7 @@ export function save_garden() {
       inventory: { ...state.inventory },
       has_rod: state.has_rod,
       has_golden_rod: state.has_golden_rod,
+      has_super_till: state.has_super_till,
       discovered_plants: Array.from(state.discovered_plants),
       placed_voxels: Array.from(state.placed_voxels.entries()),
       removed_voxels: Array.from(state.removed_voxels),
@@ -248,6 +251,7 @@ export function load_garden() {
     if (data.inventory) Object.assign(state.inventory, data.inventory)
     state.has_rod = Boolean(data.has_rod)
     state.has_golden_rod = Boolean(data.has_golden_rod)
+    state.has_super_till = Boolean(data.has_super_till)
     state.discovered_plants = new Set(data.discovered_plants || [])
     state.placed_voxels = new Map(data.placed_voxels || [])
     state.removed_voxels = new Set(data.removed_voxels || [])

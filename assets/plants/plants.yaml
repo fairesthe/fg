@@ -14,7 +14,9 @@ mythic:
 
 clover_luck:
   min_clovers: 10
-  sqrt_scale: 0.05
+  sqrt_scale: 0.03
+  free_count: 20
+  step_pc: 0.25
 
 grow_boosts:
   water: 1.25
@@ -66,7 +68,7 @@ plants:
   pumpkin:
     name: fishcoin pumpkin
     seed_name: fishcoin pumpkin seed
-    cost_pc: 2500
+    cost_pc: 6000
     reward_fc: 18000
     reward_pc: 3600
     grow_seconds: 10800
@@ -75,7 +77,7 @@ plants:
   tree:
     name: fishcoin tree
     seed_name: fishcoin tree seed
-    cost_pc: 30000
+    cost_pc: 70000
     reward_fc: 220000
     reward_pc: 32000
     grow_seconds: 43200

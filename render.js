@@ -44,6 +44,7 @@ import {
   is_plant_type,
   is_solid,
   is_voxel_exposed,
+  pick_water_tile,
   tile_to_screen,
 } from "./world.js"
 import {
@@ -537,7 +538,15 @@ export function render(skip_gui = false) {
         ghost_target = { col: hit.col, row: hit.row, y: hit.y, img: state.tile_img, overlay: true }
       }
     } else {
-      if (hit.face === "top") ty = hit.y + 1
+      const whit =
+        state.mouse_pos && (hit.is_water || hit.y < water_level)
+          ? pick_water_tile(state.mouse_pos.x, state.mouse_pos.y)
+          : null
+      if (whit) {
+        tc = whit.col
+        tr = whit.row
+        ty = water_level
+      } else if (hit.face === "top") ty = hit.y + 1
       else if (hit.face === "left") {
         tc = hit.col + dx
         tr = hit.row + 1

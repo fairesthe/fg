@@ -205,6 +205,12 @@ function award_fishing_catch(sx, sy, catch_data) {
   const streak_mult = is_coin ? 1 + Math.min(state.fishing_cast.streak || 0, fishing_streak.max_stacks) * fishing_streak.bonus_per_catch : 1
   const amount = Math.round(base_amount * streak_mult)
 
+  if (entry.type === "item" && entry.id === "super_till") {
+    state.has_super_till = true
+    bump_slot("till")
+    return
+  }
+
   if (is_coin) {
     const visual_count = Math.min(4, Math.max(1, Math.round(Math.log10(amount + 1) * 2)))
     const base_val = Math.floor(amount / visual_count)

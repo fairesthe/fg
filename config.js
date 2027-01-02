@@ -124,6 +124,8 @@ export const state = {
   hole_open: false,
   has_rod: false,
   has_golden_rod: false,
+  has_super_till: false,
+  super_till_img: null,
   hole_dim_alpha: 0,
   hole_shop_alpha: 0,
   hovered_shop_id: null,
@@ -195,6 +197,8 @@ export const clover_luck_config = {
   min_clovers: 10,
   sqrt_scale: 0.05,
   speed_cap: 0.5,
+  free_count: 20,
+  step_pc: 0.25,
 }
 export const water_boost_config = {
   mult: 1.5,

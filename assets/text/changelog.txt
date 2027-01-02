@@ -1,4 +1,5 @@
-d565907 2027-01-02 fix: prevent hold timer from triggering on plant toolbar items
+2c5cbf3 2027-01-02 feat: add super till item and clover spam prevention
+5e10401 2027-01-02 fix: prevent hold timer from triggering on plant toolbar items
 260bd12 2027-01-02 feat: add grasstop placement overlay and ghost rendering
 f3cc012 2027-01-02 better ui for dig/place
 d8ac6c0 2027-01-01 update readme for new versioning git info

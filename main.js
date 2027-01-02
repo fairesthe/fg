@@ -259,6 +259,7 @@ async function start() {
     loaded_water,
     loaded_dig,
     loaded_till,
+    loaded_super_till,
     loaded_camera,
     loaded_grasstop,
     loaded_sprout,
@@ -292,6 +293,7 @@ async function start() {
     load_image("assets/tiles/tile_water.png"),
     load_image("assets/items/dig.png"),
     load_image("assets/items/till.png"),
+    load_image("assets/items/super_till.png").catch(() => null),
     load_image("assets/items/camera.png"),
     load_image("assets/tiles/grasstop.png"),
     load_image("assets/plants/clover/fishcoin_clover_seed.png"),
@@ -371,6 +373,7 @@ async function start() {
   state.water_img = loaded_water
   state.dig_img = loaded_dig
   state.till_img = loaded_till
+  state.super_till_img = loaded_super_till
   state.camera_img = loaded_camera
   const [loaded_loot_yaml] = await Promise.all([
     fetch("assets/fishing/loot.yaml").then((r) => r.text()).catch(() => ""),
@@ -1095,7 +1098,15 @@ async function start() {
     let tc = hit.col
     let tr = hit.row
     let ty = hit.y
-    if (hit.face === "top") {
+    const whit =
+      state.mouse_pos && (hit.is_water || hit.y < water_level)
+        ? pick_water_tile(state.mouse_pos.x, state.mouse_pos.y)
+        : null
+    if (whit) {
+      tc = whit.col
+      tr = whit.row
+      ty = water_level
+    } else if (hit.face === "top") {
       ty = hit.y + 1
     } else if (hit.face === "left") {
       tc = hit.col + dx
@@ -1587,12 +1598,31 @@ async function start() {
       }
     }
 
+    if (state.selected_slot === "till" && state.has_super_till && !state.hole_open && !state.guide_open && !state.bag_open) {
+      const hit = pick_tile(pos.x, pos.y)
+      if (hit && !hit.is_water && (hit.block_type === "grass" || (hit.block_type === "dirt" && !state.tilled_voxels.has(`${hit.col},${hit.row},${hit.y}`)))) {
+        drag_harvesting = true
+        down_on_toolbar = false
+        is_down = false
+        moved = false
+        hold_broke = false
+        clear_hold_timer()
+        till_block_at(hit)
+        return
+      }
+    }
+
     if (drag_harvesting) {
       state.mouse_pos = get_mouse_canvas_pos(e)
       const pkey = pick_plant(state.mouse_pos.x, state.mouse_pos.y)
       if (is_plant_harvestable(pkey)) {
         const [pc, pr, py] = pkey.split(",").map(Number)
         harvest_plant_at(pc, pr, py, true)
+      } else if (state.selected_slot === "till" && state.has_super_till) {
+        const hit = pick_tile(state.mouse_pos.x, state.mouse_pos.y)
+        if (hit && !hit.is_water && (hit.block_type === "grass" || (hit.block_type === "dirt" && !state.tilled_voxels.has(`${hit.col},${hit.row},${hit.y}`)))) {
+          till_block_at(hit)
+        }
       }
       refresh_hover()
       request_render()
