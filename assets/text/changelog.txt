@@ -1,4 +1,5 @@
-e072200 2027-01-02 feat: add grasstop placement overlay and ghost rendering
+d565907 2027-01-02 fix: prevent hold timer from triggering on plant toolbar items
+260bd12 2027-01-02 feat: add grasstop placement overlay and ghost rendering
 f3cc012 2027-01-02 better ui for dig/place
 d8ac6c0 2027-01-01 update readme for new versioning git info
 c42c431 2027-01-01 added version log and commit-msg hook

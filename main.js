@@ -1535,18 +1535,18 @@ async function start() {
     update_cursor()
 
     const slot = toolbar_slots.find((s) => s.id === state.selected_slot)
-    if (e.button === 0 && slot && slot.is_block && slot.id !== "move") {
-      hold_timer = setTimeout(() => {
-        hold_timer = null
-        if (!is_down || moved) return
-        const hit = pick_tile(pos.x, pos.y)
-        if (hit) {
-          hold_broke = true
-          dig_block_at(hit)
-        }
-      }, hold_break_ms)
-    }
-  })
+      if (e.button === 0 && slot && slot.is_block && slot.id !== "move" && !is_plant_type(slot.id)) {
+        hold_timer = setTimeout(() => {
+          hold_timer = null
+          if (!is_down || moved) return
+          const hit = pick_tile(pos.x, pos.y)
+          if (hit) {
+            hold_broke = true
+            dig_block_at(hit)
+          }
+        }, hold_break_ms)
+      }
+    })
 
   canvas.addEventListener("mouseleave", () => {
     clear_hold_timer()
